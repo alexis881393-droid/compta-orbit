@@ -121,22 +121,28 @@ export function ReglagesClient({ products, grades, tiers }: { products: Product[
   return (
     <>
       <PageHeader title="Réglages" subtitle="Prix de la carte, grades des employés et conditions des cartes de membre." />
-      <Segmented<Tab>
-        value={tab}
-        onChange={setTab}
-        className="mb-10"
-        options={[
-          { value: "carte", label: "Carte & prix" },
-          { value: "grades", label: "Grades" },
-          { value: "cartes", label: "Cartes membres" },
-        ]}
-      />
+      <div className="mb-10 flex flex-wrap items-center justify-between gap-4">
+        <Segmented<Tab>
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "carte", label: "Carte & prix" },
+            { value: "grades", label: "Grades" },
+            { value: "cartes", label: "Cartes membres" },
+          ]}
+        />
+        {tab === "carte" && (
+          <Button onClick={() => setProduct(blankProduct())} icon={<Plus size={14} />}>Ajouter un produit</Button>
+        )}
+        {tab === "grades" && (
+          <Button onClick={() => setGrade({ name: "", level: 1, commission_pct: 0, base_salary: 0, sort: (grades.at(-1)?.sort ?? 0) + 10 })} icon={<Plus size={14} />}>
+            Ajouter un grade
+          </Button>
+        )}
+      </div>
 
       {tab === "carte" && (
         <>
-          <div className="mb-8 flex justify-end">
-            <Button onClick={() => setProduct(blankProduct())} icon={<Plus size={14} />}>Ajouter un produit</Button>
-          </div>
           {CATEGORIES.map((c) => {
             const list = products.filter((p) => p.category === c.key);
             if (!list.length) return null;
@@ -209,11 +215,6 @@ export function ReglagesClient({ products, grades, tiers }: { products: Product[
 
       {tab === "grades" && (
         <>
-          <div className="mb-8 flex justify-end">
-            <Button onClick={() => setGrade({ name: "", level: 1, commission_pct: 0, base_salary: 0, sort: (grades.at(-1)?.sort ?? 0) + 10 })} icon={<Plus size={14} />}>
-              Ajouter un grade
-            </Button>
-          </div>
           {!grades.length ? (
             <p className="text-sm text-ash">Aucun grade.</p>
           ) : (
