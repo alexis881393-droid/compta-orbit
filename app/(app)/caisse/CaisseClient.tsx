@@ -7,7 +7,7 @@ import { createSale, myDay } from "./actions";
 import { CATEGORIES, PAYMENTS } from "@/lib/catalog";
 import { money, startOfDay } from "@/lib/format";
 import type { Category, Me, MemberCard, MemberTier, Partner, Payment, Product } from "@/lib/types";
-import { Badge, Button, Field, PageHeader, Panel, Segmented, cx, useToast } from "@/components/ui";
+import { Button, Field, Panel, Segmented, cx, useToast } from "@/components/ui";
 import { ProductMedia } from "@/components/product/ProductMedia";
 
 type Line = { product: Product; qty: number; customPrice: number | null };
@@ -124,98 +124,89 @@ export function CaisseClient({
     router.refresh();
   }
 
-  return (
-    <>
-      <PageHeader
-        title="Caisse"
-        subtitle={`En service : ${me.full_name}. Touchez un produit pour l'ajouter au ticket.`}
-        actions={
-          <div className="flex items-center gap-6 rounded-full border border-line bg-coal/70 px-5 py-2.5 text-sm">
-            <span className="text-ash">
-              Mes ventes du jour <span className="ml-2 text-bone">{day.count}</span>
-            </span>
-            <span className="h-4 w-px bg-line" />
-            <span className="font-display text-[13px] tracking-wider text-gilded">{money(day.total)}</span>
-          </div>
-        }
-      />
+  const catLabel = (k: string) => visibleCats.find((c) => c.key === k)?.label ?? "";
 
-      <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_400px]">
+  return (
+    <div className="flex flex-col gap-5 xl:h-[calc(100dvh-6rem)]">
+      {/* En-tête compact : tout tient sur un écran */}
+      <header className="animate-rise flex flex-wrap items-center gap-x-6 gap-y-3">
+        <h1 className="font-display text-[24px] leading-none tracking-[0.22em] text-gilded uppercase">Caisse</h1>
+        <div className="flex items-center gap-4 rounded-full border border-line bg-coal/70 px-4 py-2 text-xs">
+          <span className="text-ash">
+            {me.full_name} · ventes du jour <span className="ml-1 text-bone">{day.count}</span>
+          </span>
+          <span className="h-3.5 w-px bg-line" />
+          <span className="font-display text-[12px] tracking-wider text-gilded">{money(day.total)}</span>
+        </div>
+        <div className="relative w-full sm:ml-auto sm:w-56">
+          <MagnifyingGlass size={15} weight="light" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ash" />
+          <input className="field !rounded-full !py-2 !pl-9" placeholder="Rechercher" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <div className="flex w-full flex-wrap gap-1.5">
+          {[{ key: "all" as const, label: "Toute la carte" }, ...visibleCats].map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              onClick={() => setCat(c.key)}
+              className={cx(
+                "rounded-full border px-3 py-1 text-xs transition-all duration-500 ease-orbit",
+                cat === c.key ? "border-gold bg-gold text-ink" : "border-line text-ash hover:border-gold/40 hover:text-bone",
+              )}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      <div className="grid gap-5 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1fr)_380px]">
         {/* Produits */}
-        <section>
-          <div className="mb-8 flex flex-col gap-3 md:flex-row md:items-center">
-            <div className="flex flex-wrap gap-1.5">
-              {[{ key: "all" as const, label: "Toute la carte" }, ...visibleCats].map((c) => (
+        <section className="xl:min-h-0 xl:overflow-y-auto xl:pr-1">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-2 2xl:grid-cols-[repeat(auto-fill,minmax(150px,1fr))] 2xl:gap-3">
+            {filtered.map((p) => {
+              const inCart = qtyInCart(p.id);
+              return (
                 <button
-                  key={c.key}
+                  key={p.id}
                   type="button"
-                  onClick={() => setCat(c.key)}
+                  onClick={() => add(p)}
+                  title={p.description ?? undefined}
                   className={cx(
-                    "rounded-full border px-3.5 py-1.5 text-xs transition-all duration-500 ease-orbit",
-                    cat === c.key ? "border-gold bg-gold text-ink" : "border-line text-ash hover:border-gold/40 hover:text-bone",
+                    "group relative flex flex-col items-center rounded-2xl border px-1.5 pb-2.5 pt-2 text-center 2xl:px-2 2xl:pb-4 2xl:pt-3 transition-all duration-500 ease-orbit active:scale-[0.97]",
+                    inCart ? "border-gold/60 bg-gold/[0.07]" : "border-line/70 bg-coal/60 hover:border-gold/30 hover:bg-onyx",
                   )}
                 >
-                  {c.label}
+                  {inCart > 0 && (
+                    <span className="absolute right-2 top-2 z-[1] grid min-w-5 place-items-center rounded-full bg-crimson px-1.5 py-0.5 text-[10px] text-bone">
+                      {p.pricing === "minute" ? `${inCart}′` : inCart}
+                    </span>
+                  )}
+                  <span className="mb-1.5 truncate text-[8px] tracking-[0.2em] text-ash/80 uppercase 2xl:mb-2">{catLabel(p.category)}</span>
+                  <ProductMedia product={p} sizeClass="size-14 2xl:size-[88px]" className="transition-transform duration-700 ease-orbit group-hover:scale-[1.05]" />
+                  <p className="mt-2 font-display text-[9px] leading-snug tracking-[0.08em] text-gold-bright uppercase 2xl:mt-3 2xl:text-[11px]">{p.name}</p>
+                  <p className="mt-1 font-display text-[12px] tracking-wide text-crimson 2xl:text-[15px]">
+                    {p.pricing === "devis" ? "Sur devis" : `${money(p.price)}${unitSuffix(p)}`}
+                  </p>
+                  {p.badges.length > 0 && (
+                    <div className="mt-1 flex flex-wrap justify-center gap-x-1.5 gap-y-0.5">
+                      {p.badges.map((b) => (
+                        <span key={b} className={cx("text-[8px] leading-tight tracking-[0.12em] uppercase 2xl:text-[9px]", b === "Sans alcool" ? "text-jade" : "text-[#ff7d8e]")}>
+                          {b}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </button>
-              ))}
-            </div>
-            <div className="relative md:ml-auto md:w-60">
-              <MagnifyingGlass size={16} weight="light" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ash" />
-              <input className="field !rounded-full !pl-10" placeholder="Rechercher" value={q} onChange={(e) => setQ(e.target.value)} />
-            </div>
+              );
+            })}
           </div>
-
-          {(cat === "all" ? visibleCats : visibleCats.filter((c) => c.key === cat)).map((c) => {
-            const items = filtered.filter((p) => p.category === c.key);
-            if (!items.length) return null;
-            return (
-              <div key={c.key} className="mb-12">
-                <h2 className="rule-title mb-6">{c.label}</h2>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-4">
-                  {items.map((p) => {
-                    const inCart = qtyInCart(p.id);
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => add(p)}
-                        className={cx(
-                          "group relative flex flex-col items-center rounded-[1.4rem] border px-3 pb-5 pt-5 text-center transition-all duration-500 ease-orbit active:scale-[0.98]",
-                          inCart ? "border-gold/50 bg-gold/[0.06]" : "border-line/70 bg-coal/60 hover:border-gold/30 hover:bg-onyx",
-                        )}
-                      >
-                        {inCart > 0 && (
-                          <span className="absolute right-3 top-3 grid min-w-6 place-items-center rounded-full bg-crimson px-1.5 py-0.5 text-[11px] text-bone">
-                            {p.pricing === "minute" ? `${inCart}′` : inCart}
-                          </span>
-                        )}
-                        <ProductMedia product={p} size={92} className="transition-transform duration-700 ease-orbit group-hover:scale-[1.04]" />
-                        <p className="mt-4 font-display text-[11px] leading-snug tracking-[0.12em] text-gold-bright uppercase">{p.name}</p>
-                        <p className="mt-1.5 font-display text-[15px] tracking-wide text-crimson">
-                          {p.pricing === "devis" ? "Sur devis" : `${money(p.price)}${unitSuffix(p)}`}
-                        </p>
-                        {p.badges.length > 0 && (
-                          <div className="mt-2 flex flex-wrap justify-center gap-1">
-                            {p.badges.map((b) => (
-                              <Badge key={b} tone={b === "Sans alcool" ? "jade" : "crimson"}>{b}</Badge>
-                            ))}
-                          </div>
-                        )}
-                        {p.description && <p className="mt-2 line-clamp-2 text-[11px] leading-relaxed text-ash">{p.description}</p>}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
           {!filtered.length && <p className="text-sm text-ash">Aucun produit ne correspond à « {q} ».</p>}
         </section>
 
         {/* Ticket */}
-        <aside id="ticket" className="xl:sticky xl:top-8 xl:self-start">
-          <Panel coreClassName="!p-0">
-            <div className="border-b border-line/70 px-6 pb-4 pt-6">
+        <aside id="ticket" className="xl:min-h-0">
+          <Panel className="xl:h-full" coreClassName="!p-0 flex flex-col">
+            <div className="border-b border-line/70 px-5 pb-3 pt-4">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-sm tracking-[0.3em] text-gilded">TICKET</h2>
                 {lines.length > 0 && (
@@ -226,7 +217,7 @@ export function CaisseClient({
               </div>
             </div>
 
-            <div className="max-h-[38dvh] overflow-y-auto px-6 py-2">
+            <div className="max-h-[38dvh] overflow-y-auto px-5 py-1 xl:max-h-none xl:min-h-0 xl:flex-1">
               {!computed.length && <p className="py-10 text-center text-sm text-ash">Le ticket est vide.</p>}
               {computed.map((l) => (
                 <div key={l.product.id} className="border-b border-dashed border-line py-3.5 last:border-0">
@@ -282,7 +273,7 @@ export function CaisseClient({
               ))}
             </div>
 
-            <div className="space-y-4 border-t border-line/70 px-6 py-5">
+            <div className="space-y-3 border-t border-line/70 px-5 py-4">
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Carte membre">
                   <select className="field !py-2" value={memberId} onChange={(e) => setMemberId(e.target.value)}>
@@ -323,7 +314,7 @@ export function CaisseClient({
               />
             </div>
 
-            <div className="rounded-b-[calc(1.4rem-5px)] border-t border-gold/20 bg-gradient-to-b from-gold/[0.05] to-transparent px-6 pb-6 pt-5">
+            <div className="rounded-b-[calc(1.4rem-5px)] border-t border-gold/20 bg-gradient-to-b from-gold/[0.05] to-transparent px-5 pb-5 pt-4">
               <div className="space-y-1.5 text-sm">
                 <div className="flex justify-between text-ash">
                   <span>Sous-total</span>
@@ -336,9 +327,9 @@ export function CaisseClient({
                   </div>
                 )}
               </div>
-              <div className="mt-4 flex items-end justify-between">
+              <div className="mt-3 flex items-end justify-between">
                 <span className="text-[11px] tracking-[0.3em] text-ash">TOTAL</span>
-                <span className="font-display text-3xl tracking-wide text-gilded">{money(total)}</span>
+                <span className="font-display text-2xl tracking-wide text-gilded">{money(total)}</span>
               </div>
               {invalid && (
                 <p className="mt-3 text-xs text-crimson">
@@ -347,7 +338,7 @@ export function CaisseClient({
                     : `${invalid.product.name} : minimum ${invalid.product.min_qty}.`}
                 </p>
               )}
-              <Button className="mt-5 w-full !py-3.5" disabled={!lines.length || !!invalid || pending} onClick={checkout} icon={<CheckCircle size={16} />}>
+              <Button className="mt-4 w-full !py-3" disabled={!lines.length || !!invalid || pending} onClick={checkout} icon={<CheckCircle size={16} />}>
                 {pending ? "Encaissement…" : `Encaisser ${lines.length ? money(total) : ""}`}
               </Button>
             </div>
@@ -365,6 +356,6 @@ export function CaisseClient({
           <span className="font-display tracking-wider text-gilded">{money(total)}</span>
         </a>
       )}
-    </>
+    </div>
   );
 }

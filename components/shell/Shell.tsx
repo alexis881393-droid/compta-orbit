@@ -165,7 +165,7 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
           </div>
         )}
 
-        <main className="mx-auto w-full max-w-[1500px] px-4 pb-24 pt-8 md:px-8 lg:px-12 lg:pt-12">{children}</main>
+        <main className="mx-auto w-full max-w-[1500px] px-4 pb-24 pt-8 md:px-8 lg:px-12 lg:pb-12 lg:pt-12">{children}</main>
       </div>
     </ToastProvider>
   );

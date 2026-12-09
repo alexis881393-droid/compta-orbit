@@ -12,12 +12,23 @@ const GLYPH: Record<string, React.ElementType> = {
 };
 
 /** Médaillon rond cerclé d'or, comme sur la carte. */
-export function ProductMedia({ product, size = 96, className }: { product: Pick<Product, "name" | "image_url" | "category">; size?: number; className?: string }) {
+export function ProductMedia({
+  product,
+  size = 96,
+  className,
+  sizeClass,
+}: {
+  product: Pick<Product, "name" | "image_url" | "category">;
+  size?: number;
+  className?: string;
+  /** Classes de taille responsives (ex. "size-14 2xl:size-20") à la place de `size`. */
+  sizeClass?: string;
+}) {
   const Glyph = GLYPH[product.name] ?? (product.category === "champagne" ? Champagne : Sparkle);
   return (
     <div
-      className={cx("relative shrink-0 overflow-hidden rounded-full p-[2px]", className)}
-      style={{ width: size, height: size, background: "linear-gradient(160deg,#f2dfa6,#9b7a39 55%,#d9c07f)" }}
+      className={cx("relative shrink-0 overflow-hidden rounded-full p-[2px]", sizeClass, className)}
+      style={{ ...(sizeClass ? {} : { width: size, height: size }), background: "linear-gradient(160deg,#f2dfa6,#9b7a39 55%,#d9c07f)" }}
     >
       <div className="relative size-full overflow-hidden rounded-full bg-[radial-gradient(circle_at_50%_30%,#2a2219,#070605_70%)]">
         {product.image_url ? (
