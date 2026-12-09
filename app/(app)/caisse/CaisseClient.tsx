@@ -53,15 +53,24 @@ export function CaisseClient({
   const memberPct = member ? Number(tiers.find((t) => t.tier === member.tier)?.bar_discount_pct ?? 0) : 0;
   const partnerPct = Number(partners.find((p) => p.id === partnerId)?.discount_pct ?? 0);
 
-  const visibleCats = CATEGORIES.filter((c) => products.some((p) => p.category === c.key));
+  const visibleCats = useMemo(() => CATEGORIES.filter((c) => products.some((p) => p.category === c.key)), [products]);
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return products.filter(
-      (p) =>
-        (cat === "all" || p.category === cat) &&
-        (!s || p.name.toLowerCase().includes(s) || (p.description ?? "").toLowerCase().includes(s)),
-    );
+    const order = (c: string) => CATEGORIES.findIndex((x) => x.key === c);
+    return products
+      .filter(
+        (p) =>
+          (cat === "all" || p.category === cat) &&
+          (!s || p.name.toLowerCase().includes(s) || (p.description ?? "").toLowerCase().includes(s)),
+      )
+      .sort((a, b) => order(a.category) - order(b.category) || a.sort - b.sort || a.name.localeCompare(b.name));
   }, [products, cat, q]);
+
+  // Produits regroupés par type, dans l'ordre de la carte
+  const groups = useMemo(
+    () => visibleCats.map((c) => ({ ...c, items: filtered.filter((p) => p.category === c.key) })).filter((g) => g.items.length),
+    [visibleCats, filtered],
+  );
 
   const qtyInCart = (id: string) => lines.find((l) => l.product.id === id)?.qty ?? 0;
 
@@ -124,8 +133,6 @@ export function CaisseClient({
     router.refresh();
   }
 
-  const catLabel = (k: string) => visibleCats.find((c) => c.key === k)?.label ?? "";
-
   return (
     <div className="flex flex-col gap-5 xl:h-[calc(100dvh-6rem)]">
       {/* En-tête compact : tout tient sur un écran */}
@@ -162,43 +169,52 @@ export function CaisseClient({
       <div className="grid gap-5 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1fr)_380px]">
         {/* Produits */}
         <section className="xl:min-h-0 xl:overflow-y-auto xl:pr-1">
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-2 2xl:grid-cols-[repeat(auto-fill,minmax(150px,1fr))] 2xl:gap-3">
-            {filtered.map((p) => {
-              const inCart = qtyInCart(p.id);
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => add(p)}
-                  title={p.description ?? undefined}
-                  className={cx(
-                    "group relative flex flex-col items-center rounded-2xl border px-1.5 pb-2.5 pt-2 text-center 2xl:px-2 2xl:pb-4 2xl:pt-3 transition-all duration-500 ease-orbit active:scale-[0.97]",
-                    inCart ? "border-gold/60 bg-gold/[0.07]" : "border-line/70 bg-coal/60 hover:border-gold/30 hover:bg-onyx",
-                  )}
-                >
-                  {inCart > 0 && (
-                    <span className="absolute right-2 top-2 z-[1] grid min-w-5 place-items-center rounded-full bg-crimson px-1.5 py-0.5 text-[10px] text-bone">
-                      {p.pricing === "minute" ? `${inCart}′` : inCart}
-                    </span>
-                  )}
-                  <span className="mb-1.5 truncate text-[8px] tracking-[0.2em] text-ash/80 uppercase 2xl:mb-2">{catLabel(p.category)}</span>
-                  <ProductMedia product={p} sizeClass="size-14 2xl:size-[88px]" className="transition-transform duration-700 ease-orbit group-hover:scale-[1.05]" />
-                  <p className="mt-2 font-display text-[9px] leading-snug tracking-[0.08em] text-gold-bright uppercase 2xl:mt-3 2xl:text-[11px]">{p.name}</p>
-                  <p className="mt-1 font-display text-[12px] tracking-wide text-crimson 2xl:text-[15px]">
-                    {p.pricing === "devis" ? "Sur devis" : `${money(p.price)}${unitSuffix(p)}`}
-                  </p>
-                  {p.badges.length > 0 && (
-                    <div className="mt-1 flex flex-wrap justify-center gap-x-1.5 gap-y-0.5">
-                      {p.badges.map((b) => (
-                        <span key={b} className={cx("text-[8px] leading-tight tracking-[0.12em] uppercase 2xl:text-[9px]", b === "Sans alcool" ? "text-jade" : "text-[#ff7d8e]")}>
-                          {b}
+          <div className="flex flex-wrap gap-x-5 gap-y-4 min-[1800px]:gap-x-7 min-[1800px]:gap-y-6">
+            {groups.map((g) => (
+              <div key={g.key} className="shrink-0">
+                <h2 className="mb-2 flex items-center gap-2 font-display text-[9px] tracking-[0.3em] text-gold uppercase min-[1800px]:mb-3 min-[1800px]:text-[11px]">
+                  <span className="size-[5px] rotate-45 bg-crimson" />
+                  {g.label}
+                </h2>
+                <div className="flex gap-1.5 min-[1800px]:gap-3">
+                  {g.items.map((p) => {
+                    const inCart = qtyInCart(p.id);
+                    return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => add(p)}
+                      title={p.description ?? undefined}
+                      className={cx(
+                        "group relative flex w-[92px] shrink-0 flex-col items-center rounded-2xl border px-1 pb-2.5 pt-2.5 text-center min-[1800px]:w-[150px] min-[1800px]:px-2 min-[1800px]:pb-4 min-[1800px]:pt-3.5 transition-all duration-500 ease-orbit active:scale-[0.97]",
+                        inCart ? "border-gold/60 bg-gold/[0.07]" : "border-line/70 bg-coal/60 hover:border-gold/30 hover:bg-onyx",
+                      )}
+                    >
+                      {inCart > 0 && (
+                        <span className="absolute right-2 top-2 z-[1] grid min-w-5 place-items-center rounded-full bg-crimson px-1.5 py-0.5 text-[10px] text-bone">
+                          {p.pricing === "minute" ? `${inCart}′` : inCart}
                         </span>
-                      ))}
-                    </div>
-                  )}
-                </button>
-              );
-            })}
+                      )}
+                      <ProductMedia product={p} sizeClass="size-12 min-[1800px]:size-[88px]" className="transition-transform duration-700 ease-orbit group-hover:scale-[1.05]" />
+                      <p className="mt-2 font-display text-[9px] leading-snug tracking-[0.08em] text-gold-bright uppercase min-[1800px]:mt-3 min-[1800px]:text-[11px]">{p.name}</p>
+                      <p className="mt-1 font-display text-[12px] tracking-wide text-crimson min-[1800px]:text-[15px]">
+                        {p.pricing === "devis" ? "Sur devis" : `${money(p.price)}${unitSuffix(p)}`}
+                      </p>
+                      {p.badges.length > 0 && (
+                        <div className="mt-1 flex flex-wrap justify-center gap-x-1.5 gap-y-0.5">
+                          {p.badges.map((b) => (
+                            <span key={b} className={cx("text-[8px] leading-tight tracking-[0.12em] uppercase min-[1800px]:text-[9px]", b === "Sans alcool" ? "text-jade" : "text-[#ff7d8e]")}>
+                              {b}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
           {!filtered.length && <p className="text-sm text-ash">Aucun produit ne correspond à « {q} ».</p>}
         </section>
