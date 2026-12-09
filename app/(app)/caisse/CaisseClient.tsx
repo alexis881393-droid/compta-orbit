@@ -33,8 +33,6 @@ export function CaisseClient({
   const [lines, setLines] = useState<Line[]>([]);
   const [memberId, setMemberId] = useState("");
   const [partnerId, setPartnerId] = useState("");
-  const [customer, setCustomer] = useState("");
-  const [note, setNote] = useState("");
   const [pending, setPending] = useState(false);
   const [day, setDay] = useState({ count: 0, total: 0, weekRevenue: 0, weekSalary: 0 });
 
@@ -104,8 +102,6 @@ export function CaisseClient({
     setLines([]);
     setMemberId("");
     setPartnerId("");
-    setCustomer("");
-    setNote("");
   }
 
   async function checkout() {
@@ -116,8 +112,8 @@ export function CaisseClient({
       payment: "especes",
       memberId: memberId || null,
       partnerId: partnerId || null,
-      customer: customer || null,
-      note: note || null,
+      customer: null,
+      note: null,
     });
     setPending(false);
     if (!r.ok) return toast(r.error, "err");
@@ -313,14 +309,6 @@ export function CaisseClient({
                 </Field>
               </div>
               {member && <p className="-mt-1 text-xs text-jade">Remise {member.tier} : −{memberPct} % sur les boissons.</p>}
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Client">
-                  <input className="field !py-2" value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="Optionnel" />
-                </Field>
-                <Field label="Note">
-                  <input className="field !py-2" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optionnel" />
-                </Field>
-              </div>
             </div>
 
             <div className="rounded-b-[calc(1.4rem-5px)] border-t border-gold/20 bg-gradient-to-b from-gold/[0.05] to-transparent px-5 pb-5 pt-4">
