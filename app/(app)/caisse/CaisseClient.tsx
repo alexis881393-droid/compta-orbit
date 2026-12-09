@@ -4,10 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Minus, Plus, Trash, MagnifyingGlass, CheckCircle } from "@phosphor-icons/react";
 import { createSale, myDay } from "./actions";
-import { CATEGORIES, PAYMENTS } from "@/lib/catalog";
+import { CATEGORIES } from "@/lib/catalog";
 import { money, startOfDay } from "@/lib/format";
-import type { Category, Me, MemberCard, MemberTier, Partner, Payment, Product } from "@/lib/types";
-import { Button, Field, Panel, Segmented, cx, useToast } from "@/components/ui";
+import type { Category, Me, MemberCard, MemberTier, Partner, Product } from "@/lib/types";
+import { Button, Field, Panel, cx, useToast } from "@/components/ui";
 import { ProductMedia } from "@/components/product/ProductMedia";
 
 type Line = { product: Product; qty: number; customPrice: number | null };
@@ -36,7 +36,6 @@ export function CaisseClient({
   const [partnerId, setPartnerId] = useState("");
   const [customer, setCustomer] = useState("");
   const [note, setNote] = useState("");
-  const [payment, setPayment] = useState<Payment>("especes");
   const [pending, setPending] = useState(false);
   const [day, setDay] = useState({ count: 0, total: 0 });
 
@@ -111,7 +110,6 @@ export function CaisseClient({
     setPartnerId("");
     setCustomer("");
     setNote("");
-    setPayment("especes");
   }
 
   async function checkout() {
@@ -119,7 +117,7 @@ export function CaisseClient({
     setPending(true);
     const r = await createSale({
       items: lines.map((l) => ({ product_id: l.product.id, qty: l.qty, custom_price: l.customPrice })),
-      payment,
+      payment: "especes",
       memberId: memberId || null,
       partnerId: partnerId || null,
       customer: customer || null,
@@ -322,12 +320,6 @@ export function CaisseClient({
                   <input className="field !py-2" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optionnel" />
                 </Field>
               </div>
-              <Segmented<Payment>
-                value={payment}
-                onChange={setPayment}
-                options={(Object.keys(PAYMENTS) as Payment[]).map((k) => ({ value: k, label: PAYMENTS[k] }))}
-                className="w-full [&>button]:flex-1"
-              />
             </div>
 
             <div className="rounded-b-[calc(1.4rem-5px)] border-t border-gold/20 bg-gradient-to-b from-gold/[0.05] to-transparent px-5 pb-5 pt-4">
