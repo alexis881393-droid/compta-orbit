@@ -17,6 +17,7 @@ export type Profile = {
   grade_id: string | null;
   active: boolean;
   hired_at: string;
+  social_score: number;
   created_at: string;
   grade?: Grade | null;
 };

@@ -209,7 +209,7 @@ export function ReglagesClient({ products, grades, tiers }: { products: Product[
       {tab === "grades" && (
         <>
           <div className="mb-8 flex justify-end">
-            <Button onClick={() => setGrade({ name: "", level: 1, commission_pct: 10, base_salary: 0, sort: (grades.at(-1)?.sort ?? 0) + 10 })} icon={<Plus size={14} />}>
+            <Button onClick={() => setGrade({ name: "", level: 1, commission_pct: 0, base_salary: 0, sort: (grades.at(-1)?.sort ?? 0) + 10 })} icon={<Plus size={14} />}>
               Ajouter un grade
             </Button>
           </div>
@@ -220,16 +220,6 @@ export function ReglagesClient({ products, grades, tiers }: { products: Product[
                   <p className="font-display text-[14px] tracking-[0.16em] text-gold-bright uppercase">{g.name}</p>
                   <Badge tone={g.level === 3 ? "gold" : g.level === 2 ? "silver" : "ash"}>{LEVELS[g.level]}</Badge>
                 </div>
-                <dl className="mt-5 grid grid-cols-2 gap-4 text-sm">
-                  <div>
-                    <dt className="text-[10px] tracking-[0.2em] text-ash uppercase">Commission</dt>
-                    <dd className="mt-1 font-display text-lg text-bone">{num(g.commission_pct)} %</dd>
-                  </div>
-                  <div>
-                    <dt className="text-[10px] tracking-[0.2em] text-ash uppercase">Fixe / période</dt>
-                    <dd className="mt-1 font-display text-lg text-bone">{money(g.base_salary)}</dd>
-                  </div>
-                </dl>
                 <div className="mt-4 flex justify-end">
                   <Button size="sm" variant="ghost" onClick={() => setGrade({ ...g })}>Modifier</Button>
                 </div>
@@ -338,12 +328,6 @@ export function ReglagesClient({ products, grades, tiers }: { products: Product[
                   <option key={l} value={l}>{LEVELS[l]}</option>
                 ))}
               </select>
-            </Field>
-            <Field label="Commission sur ventes (%)">
-              <input type="number" min={0} max={100} step="0.5" className="field" value={grade.commission_pct} onChange={(e) => setGrade({ ...grade, commission_pct: Number(e.target.value) || 0 })} />
-            </Field>
-            <Field label="Fixe par période (N$)">
-              <input type="number" min={0} className="field" value={grade.base_salary} onChange={(e) => setGrade({ ...grade, base_salary: Number(e.target.value) || 0 })} />
             </Field>
             <Field label="Ordre (hiérarchie)">
               <input type="number" className="field" value={grade.sort} onChange={(e) => setGrade({ ...grade, sort: Number(e.target.value) || 0 })} />

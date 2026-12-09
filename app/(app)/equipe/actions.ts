@@ -6,12 +6,14 @@ import { db } from "@/lib/supabase/admin";
 import { hashPassword } from "@/lib/session";
 
 const USERNAME = /^[a-z0-9._-]{2,32}$/;
+const score = (n: number) => Math.max(0, Math.round(Number(n) || 0));
 
 export async function createEmployee(input: {
   username: string;
   full_name: string;
   grade_id: string;
   password: string;
+  social_score: number;
 }): Promise<R<null>> {
   return withLevel(3, async () => {
     const username = input.username.trim().toLowerCase();
@@ -20,7 +22,7 @@ export async function createEmployee(input: {
     if (!input.password) throw new Error("Mot de passe requis.");
     const { error } = await db()
       .from("profiles")
-      .insert({ username, full_name: input.full_name.trim(), grade_id: input.grade_id || null, password_hash: hashPassword(input.password) });
+      .insert({ username, full_name: input.full_name.trim(), grade_id: input.grade_id || null, social_score: score(input.social_score), password_hash: hashPassword(input.password) });
     if (error) throw new Error(error.code === "23505" ? "Ce pseudo est déjà pris." : error.message);
     revalidatePath("/equipe");
     return null;
@@ -32,13 +34,14 @@ export async function updateEmployee(input: {
   full_name: string;
   grade_id: string | null;
   active: boolean;
+  social_score: number;
 }): Promise<R<null>> {
   return withLevel(3, async (me) => {
     if (input.id === me.id && !input.active) throw new Error("Vous ne pouvez pas désactiver votre propre compte.");
     must(
       await db()
         .from("profiles")
-        .update({ full_name: input.full_name.trim(), grade_id: input.grade_id, active: input.active })
+        .update({ full_name: input.full_name.trim(), grade_id: input.grade_id, active: input.active, social_score: score(input.social_score) })
         .eq("id", input.id),
     );
     revalidatePath("/equipe");

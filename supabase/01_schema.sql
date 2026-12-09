@@ -35,6 +35,7 @@ create table if not exists public.profiles (
   grade_id      uuid references public.grades(id) on delete set null,
   active        boolean not null default true,
   hired_at      date not null default current_date,
+  social_score  integer not null default 0 check (social_score >= 0),
   created_at    timestamptz not null default now()
 );
 

@@ -6,6 +6,7 @@ import { Plus, Key } from "@phosphor-icons/react";
 import { LEVELS } from "@/lib/catalog";
 import { dateFr, money, num } from "@/lib/format";
 import type { Grade, Profile } from "@/lib/types";
+import { bracketOf, weeklySalary } from "@/lib/payroll";
 import { Badge, Button, Empty, Field, Modal, PageHeader, Stat, useToast } from "@/components/ui";
 import { createEmployee, resetPassword, updateEmployee } from "./actions";
 
@@ -23,7 +24,7 @@ export function EquipeClient({
   const router = useRouter();
   const toast = useToast();
   const [pending, start] = useTransition();
-  const [creating, setCreating] = useState<{ username: string; full_name: string; grade_id: string; password: string } | null>(null);
+  const [creating, setCreating] = useState<{ username: string; full_name: string; grade_id: string; password: string; social_score: number } | null>(null);
   const [editing, setEditing] = useState<Profile | null>(null);
   const [pwdFor, setPwdFor] = useState<{ p: Profile; password: string } | null>(null);
   const [created, setCreated] = useState<{ username: string; password: string } | null>(null);
@@ -52,6 +53,7 @@ export function EquipeClient({
         full_name: editing.full_name,
         grade_id: editing.grade_id,
         active: editing.active,
+        social_score: editing.social_score,
       });
       if (!r.ok) return toast(r.error, "err");
       toast("Fiche employé enregistrée");
@@ -78,7 +80,7 @@ export function EquipeClient({
         subtitle="Comptes employés, grades et accès. Chaque employé se connecte avec son pseudo et son mot de passe. Aucun email."
         actions={
           <Button
-            onClick={() => setCreating({ username: "", full_name: "", grade_id: grades[0]?.id ?? "", password: "" })}
+            onClick={() => setCreating({ username: "", full_name: "", grade_id: grades[0]?.id ?? "", password: "", social_score: 0 })}
             icon={<Plus size={14} />}
           >
             Ajouter un employé
@@ -104,6 +106,7 @@ export function EquipeClient({
                 <th>Pseudo</th>
                 <th>Grade</th>
                 <th>Accès</th>
+                <th className="text-right">Score social</th>
                 <th>Depuis</th>
                 <th className="text-right">CA du mois</th>
                 <th>Statut</th>
@@ -131,6 +134,12 @@ export function EquipeClient({
                     <td className="text-bone">{g?.name ?? "—"}</td>
                     <td>
                       <Badge tone={g?.level === 3 ? "gold" : g?.level === 2 ? "silver" : "ash"}>{LEVELS[g?.level ?? 0] ?? "Aucun"}</Badge>
+                    </td>
+                    <td className="text-right">
+                      <p className="font-display text-[12px] text-bone">{num(p.social_score)} SC</p>
+                      <p className="text-[11px] text-ash">
+                        {money(weeklySalary(p.social_score))}/sem · prime {num(bracketOf(p.social_score).primePct)} %
+                      </p>
                     </td>
                     <td className="text-ash">{dateFr(p.hired_at)}</td>
                     <td className="text-right font-display text-[12px] text-gold-bright">{money(revenue[p.id] ?? 0)}</td>
@@ -162,12 +171,12 @@ export function EquipeClient({
               <span className="text-xs text-ash">{profiles.filter((p) => p.grade_id === g.id && p.active).length}</span>
             </div>
             <p className="mt-2 text-xs text-ash">
-              {LEVELS[g.level]} · {num(g.commission_pct)} % de commission · fixe {money(g.base_salary)}
+              {LEVELS[g.level]}
             </p>
           </div>
         ))}
       </div>
-      <p className="mt-4 text-xs text-ash">Les grades et leurs taux se modifient dans Réglages.</p>
+      <p className="mt-4 text-xs text-ash">Les grades définissent les accès. Le salaire et la prime dépendent du score social.</p>
 
       {/* Création */}
       <Modal open={!!creating} onClose={() => setCreating(null)} title="Nouvel employé">
@@ -198,6 +207,7 @@ export function EquipeClient({
             <Field label="Mot de passe" hint="Ce que vous voulez">
               <input className="field font-display text-xs" required value={creating.password} onChange={(e) => setCreating({ ...creating, password: e.target.value })} />
             </Field>
+            <ScoreField value={creating.social_score} onChange={(social_score) => setCreating({ ...creating, social_score })} />
             <div className="flex justify-end gap-3 sm:col-span-2">
               <Button type="button" variant="ghost" onClick={() => setCreating(null)}>Fermer</Button>
               <Button type="submit" disabled={pending}>{pending ? "Création…" : "Créer le compte"}</Button>
@@ -223,6 +233,7 @@ export function EquipeClient({
                 ))}
               </select>
             </Field>
+            <ScoreField value={editing.social_score} onChange={(social_score) => setEditing({ ...editing, social_score })} />
             <Field label="Statut" className="sm:col-span-2" hint="Un compte désactivé ne peut plus se connecter. Son historique est conservé.">
               <select className="field" value={editing.active ? "1" : "0"} onChange={(e) => setEditing({ ...editing, active: e.target.value === "1" })}>
                 <option value="1">Actif</option>
@@ -282,5 +293,14 @@ export function EquipeClient({
         )}
       </Modal>
     </>
+  );
+}
+
+function ScoreField({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  const b = bracketOf(value);
+  return (
+    <Field label="Score social (SC)" hint={`${b.label} · ${money(weeklySalary(value))} / semaine · prime ${num(b.primePct)} %`}>
+      <input type="number" min={0} step={1} className="field" value={value} onChange={(e) => onChange(Math.max(0, Number(e.target.value) || 0))} />
+    </Field>
   );
 }

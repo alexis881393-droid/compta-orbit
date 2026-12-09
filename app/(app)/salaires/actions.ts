@@ -9,7 +9,7 @@ export async function payrollData(range: { gteIso: string; lteIso: string; from:
   return withLevel(3, async () => {
     const sb = db();
     const [profiles, sales, payments] = await Promise.all([
-      sb.from("profiles").select("id, username, full_name, grade_id, active, hired_at, created_at, grade:grades(*)").order("full_name"),
+      sb.from("profiles").select("id, username, full_name, grade_id, active, hired_at, social_score, created_at, grade:grades(*)").order("full_name"),
       fetchAll<{ employee_id: string; total: number }>((a, b) =>
         sb.from("sales").select("employee_id, total").eq("voided", false).gte("created_at", range.gteIso).lte("created_at", range.lteIso).range(a, b),
       ),

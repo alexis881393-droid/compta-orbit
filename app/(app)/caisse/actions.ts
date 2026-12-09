@@ -3,18 +3,21 @@
 import { must, withLevel } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
 import type { Payment } from "@/lib/types";
+import { payFor } from "@/lib/payroll";
 
-/** Mes ventes du jour + mon chiffre et mon salaire de la semaine (même calcul que la page Salaires). */
+/** Mes ventes du jour + mon chiffre et ma paie de la semaine (salaire du palier SC + prime), comme la page Salaires. */
 export async function myStats(dayIso: string, weekIso: string) {
   return withLevel(1, async (me) => {
-    const rows = must(
-      await db().from("sales").select("total, created_at").eq("employee_id", me.id).eq("voided", false).gte("created_at", weekIso),
-    ) as { total: number; created_at: string }[];
+    const [salesRes, profRes] = await Promise.all([
+      db().from("sales").select("total, created_at").eq("employee_id", me.id).eq("voided", false).gte("created_at", weekIso),
+      db().from("profiles").select("social_score").eq("id", me.id).maybeSingle(),
+    ]);
+    const rows = must(salesRes) as { total: number; created_at: string }[];
+    const sc = Number((profRes.data as { social_score?: number } | null)?.social_score ?? 0);
     const dayStart = new Date(dayIso).getTime();
     const today = rows.filter((r) => new Date(r.created_at).getTime() >= dayStart);
     const weekRevenue = rows.reduce((s, r) => s + Number(r.total), 0);
-    const pct = Number(me.grade?.commission_pct ?? 0);
-    const weekSalary = Number(me.grade?.base_salary ?? 0) + Math.round(weekRevenue * pct) / 100;
+    const weekSalary = payFor(sc, weekRevenue).total;
     return {
       count: today.length,
       total: today.reduce((s, r) => s + Number(r.total), 0),
