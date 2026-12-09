@@ -5,6 +5,7 @@ export const NAV: NavItem[] = [
   { href: "/reservations", label: "Réservations", level: 1, group: "service" },
   { href: "/cartes", label: "Cartes membres", level: 1, group: "service" },
   { href: "/ventes", label: "Ventes", level: 1, group: "service" },
+  { href: "/calendrier", label: "Calendrier", level: 1, group: "gestion" },
   { href: "/partenaires", label: "Partenaires", level: 2, group: "gestion" },
   { href: "/charges", label: "Charges", level: 2, group: "gestion" },
   { href: "/salaires", label: "Salaires", level: 3, group: "direction" },

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import {
   CashRegister,
   CalendarStar,
+  CalendarDots,
   IdentificationCard,
   Receipt,
   Handshake,
@@ -27,6 +28,7 @@ const ICONS: Record<string, React.ElementType> = {
   "/reservations": CalendarStar,
   "/cartes": IdentificationCard,
   "/ventes": Receipt,
+  "/calendrier": CalendarDots,
   "/partenaires": Handshake,
   "/charges": Invoice,
   "/salaires": Coins,
