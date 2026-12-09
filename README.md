@@ -19,12 +19,14 @@ Le niveau vient du **grade** de l'employé (Réglages › Grades).
 
 1. **Supabase** : créer un projet, puis dans *SQL Editor* exécuter `supabase/01_schema.sql`, puis `supabase/02_seed.sql`.
 2. **Auth** : *Authentication › Sign In / Providers* : désactiver « Allow new users to sign up ».
-   Garder le provider Email activé et désactiver « Confirm email ».
-3. **Premier compte (Direction)** : *Authentication › Users › Add user › Create new user*,
-   email `direction@orbit.local` (identifiant `direction`), cocher *Auto Confirm User*.
-   Le tout premier compte reçoit automatiquement le grade Direction.
-4. **Variables d'environnement** (voir `.env.example`) dans Vercel et dans `.env.local` en local.
-5. Les autres employés se créent depuis la page **Équipe**.
+   Garder le provider Email activé (il sert au couple pseudo / mot de passe) et désactiver « Confirm email ».
+3. **Variables d'environnement** (voir `.env.example`) dans Vercel et dans `.env.local` en local.
+4. **Premier compte** : ouvrir le site, il redirige vers `/setup` tant qu'aucun compte n'existe.
+   Saisir nom RP, pseudo et mot de passe : ce compte devient Direction.
+5. Les autres employés se créent depuis la page **Équipe** (nom RP + pseudo + mot de passe).
+
+Aucun email n'est demandé : le pseudo est converti en adresse technique interne
+(`pseudo@orbit.local`) que Supabase Auth exige, jamais utilisée pour envoyer quoi que ce soit.
 
 ## Développement local
 

@@ -19,27 +19,26 @@ const USERNAME = /^[a-z0-9._-]{3,32}$/;
 export async function createEmployee(input: {
   username: string;
   full_name: string;
-  phone?: string;
   grade_id: string;
   password: string;
 }): Promise<Result> {
   try {
     await assertDirection();
     const username = input.username.trim().toLowerCase();
-    if (!USERNAME.test(username)) return { ok: false, error: "Identifiant : 3 à 32 caractères, lettres minuscules, chiffres, point, tiret." };
+    if (!USERNAME.test(username)) return { ok: false, error: "Pseudo : 3 à 32 caractères, lettres minuscules, chiffres, point, tiret." };
     if (input.password.length < 8) return { ok: false, error: "Le mot de passe doit faire au moins 8 caractères." };
-    if (!input.full_name.trim()) return { ok: false, error: "Nom requis." };
+    if (!input.full_name.trim()) return { ok: false, error: "Nom RP requis." };
 
     const admin = createAdminClient();
     const { error } = await admin.auth.admin.createUser({
       email: usernameToEmail(username),
       password: input.password,
       email_confirm: true,
-      user_metadata: { username, full_name: input.full_name.trim(), phone: input.phone?.trim() ?? "" },
+      user_metadata: { username, full_name: input.full_name.trim() },
       app_metadata: { grade_id: input.grade_id },
     });
     if (error) {
-      return { ok: false, error: /already|exists|registered/i.test(error.message) ? "Cet identifiant est déjà pris." : error.message };
+      return { ok: false, error: /already|exists|registered/i.test(error.message) ? "Ce pseudo est déjà pris." : error.message };
     }
     revalidatePath("/equipe");
     return { ok: true };
@@ -51,7 +50,6 @@ export async function createEmployee(input: {
 export async function updateEmployee(input: {
   id: string;
   full_name: string;
-  phone: string | null;
   grade_id: string | null;
   active: boolean;
 }): Promise<Result> {
@@ -61,7 +59,7 @@ export async function updateEmployee(input: {
     const supabase = await createClient();
     const { error } = await supabase
       .from("profiles")
-      .update({ full_name: input.full_name.trim(), phone: input.phone?.trim() || null, grade_id: input.grade_id, active: input.active })
+      .update({ full_name: input.full_name.trim(), grade_id: input.grade_id, active: input.active })
       .eq("id", input.id);
     if (error) return { ok: false, error: error.message };
 

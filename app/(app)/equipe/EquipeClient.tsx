@@ -4,7 +4,6 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Key } from "@phosphor-icons/react";
 import { LEVELS } from "@/lib/catalog";
-import { LOGIN_DOMAIN } from "@/lib/env";
 import { dateFr, money, num } from "@/lib/format";
 import type { Grade, Profile } from "@/lib/types";
 import { Badge, Button, Empty, Field, Modal, PageHeader, Stat, useToast } from "@/components/ui";
@@ -31,7 +30,7 @@ export function EquipeClient({
   const router = useRouter();
   const toast = useToast();
   const [pending, start] = useTransition();
-  const [creating, setCreating] = useState<{ username: string; full_name: string; phone: string; grade_id: string; password: string } | null>(null);
+  const [creating, setCreating] = useState<{ username: string; full_name: string; grade_id: string; password: string } | null>(null);
   const [editing, setEditing] = useState<Profile | null>(null);
   const [pwdFor, setPwdFor] = useState<{ p: Profile; password: string } | null>(null);
   const [created, setCreated] = useState<{ username: string; password: string } | null>(null);
@@ -58,7 +57,6 @@ export function EquipeClient({
       const r = await updateEmployee({
         id: editing.id,
         full_name: editing.full_name,
-        phone: editing.phone,
         grade_id: editing.grade_id,
         active: editing.active,
       });
@@ -84,10 +82,10 @@ export function EquipeClient({
     <>
       <PageHeader
         title="Équipe"
-        subtitle="Comptes employés, grades et accès. Chaque employé se connecte avec son identifiant et son mot de passe."
+        subtitle="Comptes employés, grades et accès. Chaque employé se connecte avec son pseudo et son mot de passe. Aucun email."
         actions={
           <Button
-            onClick={() => setCreating({ username: "", full_name: "", phone: "", grade_id: grades[0]?.id ?? "", password: randomPassword() })}
+            onClick={() => setCreating({ username: "", full_name: "", grade_id: grades[0]?.id ?? "", password: randomPassword() })}
             icon={<Plus size={14} />}
           >
             Ajouter un employé
@@ -110,7 +108,7 @@ export function EquipeClient({
             <thead>
               <tr>
                 <th>Employé</th>
-                <th>Identifiant</th>
+                <th>Pseudo</th>
                 <th>Grade</th>
                 <th>Accès</th>
                 <th>Depuis</th>
@@ -133,7 +131,6 @@ export function EquipeClient({
                           <p className="text-bone">
                             {p.full_name} {p.id === meId && <span className="text-xs text-ash">(vous)</span>}
                           </p>
-                          <p className="text-xs text-ash">{p.phone ?? "—"}</p>
                         </div>
                       </div>
                     </td>
@@ -183,10 +180,10 @@ export function EquipeClient({
       <Modal open={!!creating} onClose={() => setCreating(null)} title="Nouvel employé">
         {creating && (
           <form onSubmit={submitCreate} className="grid gap-4 sm:grid-cols-2">
-            <Field label="Nom affiché" className="sm:col-span-2">
-              <input className="field" required value={creating.full_name} onChange={(e) => setCreating({ ...creating, full_name: e.target.value })} placeholder="Prénom Nom" />
+            <Field label="Nom RP" className="sm:col-span-2">
+              <input className="field" required value={creating.full_name} onChange={(e) => setCreating({ ...creating, full_name: e.target.value })} placeholder="Prénom Nom en RP" />
             </Field>
-            <Field label="Identifiant" hint="Minuscules, chiffres, point ou tiret">
+            <Field label="Pseudo (connexion)" hint="Minuscules, chiffres, point ou tiret">
               <input
                 className="field"
                 required
@@ -195,9 +192,6 @@ export function EquipeClient({
                 onChange={(e) => setCreating({ ...creating, username: e.target.value.toLowerCase().replace(/\s/g, "") })}
                 placeholder="ex. jdoe"
               />
-            </Field>
-            <Field label="Téléphone">
-              <input className="field" value={creating.phone} onChange={(e) => setCreating({ ...creating, phone: e.target.value })} />
             </Field>
             <Field label="Grade">
               <select className="field" required value={creating.grade_id} onChange={(e) => setCreating({ ...creating, grade_id: e.target.value })}>
@@ -223,11 +217,8 @@ export function EquipeClient({
       <Modal open={!!editing} onClose={() => setEditing(null)} title="Modifier l'employé">
         {editing && (
           <form onSubmit={submitEdit} className="grid gap-4 sm:grid-cols-2">
-            <Field label="Nom affiché" className="sm:col-span-2">
+            <Field label="Nom RP" className="sm:col-span-2">
               <input className="field" required value={editing.full_name} onChange={(e) => setEditing({ ...editing, full_name: e.target.value })} />
-            </Field>
-            <Field label="Téléphone">
-              <input className="field" value={editing.phone ?? ""} onChange={(e) => setEditing({ ...editing, phone: e.target.value })} />
             </Field>
             <Field label="Grade">
               <select className="field" value={editing.grade_id ?? ""} onChange={(e) => setEditing({ ...editing, grade_id: e.target.value || null })}>
@@ -276,7 +267,7 @@ export function EquipeClient({
             <p className="text-sm text-ash">Transmettez ces identifiants à l&apos;employé. Le mot de passe ne sera plus affiché.</p>
             <div className="frame space-y-3 bg-ink/60 p-5 font-display text-sm">
               <p>
-                <span className="text-ash">Identifiant · </span>
+                <span className="text-ash">Pseudo · </span>
                 <span className="text-gold-bright">{created.username}</span>
               </p>
               <p>
@@ -284,11 +275,10 @@ export function EquipeClient({
                 <span className="text-gold-bright">{created.password}</span>
               </p>
             </div>
-            <p className="text-xs text-ash">Email technique : {created.username}@{LOGIN_DOMAIN}</p>
             <div className="flex justify-end">
               <Button
                 onClick={() => {
-                  navigator.clipboard?.writeText(`Identifiant : ${created.username}\nMot de passe : ${created.password}`);
+                  navigator.clipboard?.writeText(`Pseudo : ${created.username}\nMot de passe : ${created.password}`);
                   toast("Identifiants copiés");
                 }}
               >

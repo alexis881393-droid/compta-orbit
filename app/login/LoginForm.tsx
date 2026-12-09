@@ -21,7 +21,7 @@ export function LoginForm() {
       password,
     });
     if (error) {
-      setError("Identifiant ou mot de passe incorrect.");
+      setError("Pseudo ou mot de passe incorrect.");
       setPending(false);
       return;
     }
@@ -32,7 +32,7 @@ export function LoginForm() {
   return (
     <form onSubmit={onSubmit} className="space-y-5">
       <div>
-        <label htmlFor="username" className="label">Identifiant</label>
+        <label htmlFor="username" className="label">Pseudo</label>
         <input
           id="username"
           className="field"
