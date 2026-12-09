@@ -1,6 +1,6 @@
 -- Clôtures hebdomadaires de la comptabilité : chaque clôture fige le bilan
 -- de la période (depuis la clôture précédente) et remet la période en cours à zéro.
--- À exécuter une fois dans Supabase › SQL Editor.
+-- À exécuter dans Supabase › SQL Editor (peut être relancé sans risque).
 create table if not exists public.compta_closings (
   id           uuid primary key default gen_random_uuid(),
   period_start timestamptz not null,
@@ -23,3 +23,8 @@ create index if not exists compta_closings_end_idx on public.compta_closings (pe
 alter table public.compta_closings enable row level security;
 revoke all on public.compta_closings from anon, authenticated;
 grant all on public.compta_closings to service_role;
+
+-- Les versements de salaire sont rattachés à une semaine clôturée.
+alter table public.salary_payments
+  add column if not exists closing_id uuid references public.compta_closings(id) on delete set null;
+create index if not exists salary_closing_idx on public.salary_payments (closing_id);

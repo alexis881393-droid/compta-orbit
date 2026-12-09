@@ -1,17 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { deleteSalary, paySalary, payrollData } from "./actions";
-import { dateFr, isoRange, money, num, periodRange } from "@/lib/format";
-import type { Grade, Profile, SalaryPayment } from "@/lib/types";
-import { BRACKETS, PRIME_LOCK_LABEL, computePayroll, type PayLine } from "@/lib/payroll";
-import { Badge, Bar, Button, Empty, Field, Modal, PageHeader, PeriodPicker, Stat, useToast } from "@/components/ui";
+import { deleteSalary, paySalary, payrollData, type PeriodRef } from "./actions";
+import { dateFr, dateShort, money, num } from "@/lib/format";
+import type { SalaryPayment } from "@/lib/types";
+import { BRACKETS, PRIME_LOCK_LABEL, type PayLine } from "@/lib/payroll";
+import { Badge, Bar, Button, Empty, Field, Modal, PageHeader, Stat, useToast } from "@/components/ui";
 
 type Row = {
-  p: Profile & { grade: Grade | null };
-  count: number;
-  revenue: number;
   line: PayLine;
+  revenue: number;
   bracket: PayLine["bracket"];
   prime: number;
   salary: number;
@@ -20,13 +18,16 @@ type Row = {
   remaining: number;
 };
 
-export function SalairesClient() {
+type Data = { closed: boolean; period_start: string; period_end: string; result: number; lines: PayLine[]; payments: SalaryPayment[] };
+
+const isOrigin = (iso: string) => new Date(iso).getTime() <= 0;
+const refLabel = (c: PeriodRef) =>
+  isOrigin(c.period_start) ? `Clôture du ${dateShort(c.period_end)}` : `${dateShort(c.period_start)} → ${dateShort(c.period_end)}`;
+
+export function SalairesClient({ closings }: { closings: PeriodRef[] }) {
   const toast = useToast();
-  const [range, setRange] = useState(periodRange("semaine"));
-  const [staff, setStaff] = useState<(Profile & { grade: Grade | null })[]>([]);
-  const [sales, setSales] = useState<{ employee_id: string; total: number }[]>([]);
-  const [payments, setPayments] = useState<SalaryPayment[]>([]);
-  const [chargesTotal, setChargesTotal] = useState(0);
+  const [sel, setSel] = useState<string>(closings[0]?.id ?? "");
+  const [data, setData] = useState<Data | null>(null);
   const [showInactive, setShowInactive] = useState(false);
   const [paying, setPaying] = useState<Row | null>(null);
   const [bonus, setBonus] = useState(0);
@@ -34,46 +35,31 @@ export function SalairesClient() {
   const [note, setNote] = useState("");
 
   const load = useCallback(async () => {
-    const r = isoRange(range.from, range.to);
-    const res = await payrollData({ gteIso: r.gte, lteIso: r.lte, from: range.from, to: range.to });
+    const res = await payrollData(sel || null);
     if (!res.ok) return toast(res.error, "err");
-    setStaff(res.data.staff);
-    setSales(res.data.sales);
-    setPayments(res.data.payments);
-    setChargesTotal(res.data.chargesTotal);
-  }, [range, toast]);
+    setData(res.data);
+  }, [sel, toast]);
   useEffect(() => {
     load();
   }, [load]);
 
-  const payroll = useMemo(() => {
-    const byEmp = new Map<string, number>();
-    let revenue = 0;
-    for (const s of sales) {
-      revenue += Number(s.total);
-      if (s.employee_id) byEmp.set(s.employee_id, (byEmp.get(s.employee_id) ?? 0) + Number(s.total));
-    }
-    return computePayroll({ staff, revenueByEmp: byEmp, revenue, charges: chargesTotal, from: range.from, to: range.to });
-  }, [staff, sales, chargesTotal, range]);
+  const payments = useMemo(() => data?.payments ?? [], [data]);
 
   const rows: Row[] = useMemo(() => {
-    const byId = new Map(staff.map((p) => [p.id, p]));
-    return payroll.lines
+    return (data?.lines ?? [])
       .filter((l) => showInactive || l.active)
       .map((l) => {
-        const p = byId.get(l.id)!;
         const due = l.salary + l.prime;
         const paid = payments.filter((x) => x.employee_id === l.id).reduce((t, x) => t + Number(x.amount), 0);
-        const count = sales.filter((s) => s.employee_id === l.id).length;
-        return { p, line: l, count, revenue: l.revenue, bracket: l.bracket, prime: l.prime, salary: l.salary, due, paid, remaining: Math.max(0, due - paid) };
+        return { line: l, revenue: l.revenue, bracket: l.bracket, prime: l.prime, salary: l.salary, due, paid, remaining: Math.max(0, due - paid) };
       });
-  }, [payroll, staff, sales, payments, showInactive]);
+  }, [data, payments, showInactive]);
 
   const totalRevenue = rows.reduce((t, r) => t + r.revenue, 0);
   const totalDue = rows.reduce((t, r) => t + r.due, 0);
   const totalPaid = rows.reduce((t, r) => t + r.paid, 0);
   const maxRevenue = Math.max(0, ...rows.map((r) => r.revenue));
-  const names = Object.fromEntries(staff.map((s) => [s.id, s.full_name]));
+  const names = Object.fromEntries((data?.lines ?? []).map((l) => [l.id, l.name]));
 
   function openPay(r: Row) {
     setPaying(r);
@@ -83,26 +69,25 @@ export function SalairesClient() {
   }
 
   async function pay() {
-    if (!paying) return;
+    if (!paying || !sel) return;
     const res = await paySalary({
-        employee_id: paying.p.id,
-        period_start: range.from,
-        period_end: range.to,
-        sales_total: paying.revenue,
-        commission: paying.prime,
-        base: paying.salary,
-        bonus,
-        amount: amount + bonus,
-        note: note.trim() || null,
+      closing_id: sel,
+      employee_id: paying.line.id,
+      sales_total: paying.revenue,
+      commission: paying.prime,
+      base: paying.salary,
+      bonus,
+      amount: amount + bonus,
+      note: note.trim() || null,
     });
     if (!res.ok) return toast(res.error, "err");
-    toast(`Salaire versé à ${paying.p.full_name} · ${money(amount + bonus)}`);
+    toast(`Salaire versé à ${paying.line.name} · ${money(amount + bonus)}`);
     setPaying(null);
     load();
   }
 
   async function cancelPayment(x: SalaryPayment) {
-    if (!confirm(`Supprimer le versement de ${money(x.amount)} à ${names[x.employee_id]} ?`)) return;
+    if (!confirm(`Supprimer le versement de ${money(x.amount)} à ${names[x.employee_id] ?? "cet employé"} ?`)) return;
     const res = await deleteSalary(x.id);
     if (!res.ok) return toast(res.error, "err");
     load();
@@ -112,10 +97,17 @@ export function SalairesClient() {
     <>
       <PageHeader
         title="Salaires"
-        subtitle="Salaire selon le palier de score social (versé chaque semaine) + prime en % du chiffre réalisé. Le score social se saisit dans Équipe."
+        subtitle="Paie de chaque semaine de Compta, du lundi à la clôture du dimanche soir : salaire du palier de score social + prime si elle est débloquée. Les versements se font sur une semaine clôturée."
       />
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <PeriodPicker from={range.from} to={range.to} onChange={setRange} />
+        <Field label="Semaine" className="w-full sm:w-72">
+          <select className="field" value={sel} onChange={(e) => setSel(e.target.value)}>
+            <option value="">Semaine en cours (non clôturée)</option>
+            {closings.map((c) => (
+              <option key={c.id} value={c.id}>{refLabel(c)}</option>
+            ))}
+          </select>
+        </Field>
         <label className="flex items-center gap-2 text-sm text-ash">
           <input type="checkbox" className="size-4 accent-[#d9c07f]" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
           Inclure les comptes inactifs
@@ -129,8 +121,21 @@ export function SalairesClient() {
         <Stat label="Reste à verser" value={money(Math.max(0, totalDue - totalPaid))} accent="crimson" />
       </div>
 
-      <h2 className="rule-title mb-6">Fiches de paie · {dateFr(range.from)} → {dateFr(range.to)}</h2>
-      {!rows.length ? (
+      <h2 className="rule-title mb-6">
+        Fiches de paie ·{" "}
+        {data ? (data.closed ? `clôture du ${dateFr(data.period_end)}` : "semaine en cours") : "…"}
+      </h2>
+      {data && !data.closed && (
+        <p className="mb-5 rounded-2xl border border-gold/20 bg-gold/[0.04] px-4 py-3 text-sm text-ash">
+          Montants provisoires : ils évoluent jusqu&apos;à la clôture du dimanche soir (page Comptabilité). Les salaires se versent une fois la semaine clôturée.
+        </p>
+      )}
+      {data && data.result <= 0 && (
+        <p className="mb-5 text-sm text-crimson/90">L&apos;Orbit n&apos;est pas en positif sur cette semaine : les primes sont bloquées.</p>
+      )}
+      {!data ? (
+        <p className="py-10 text-center text-sm text-ash">Chargement…</p>
+      ) : !rows.length ? (
         <Empty title="Aucun employé">Ajoutez des employés depuis la page Équipe.</Empty>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-line/70 bg-coal/50">
@@ -138,7 +143,6 @@ export function SalairesClient() {
             <thead>
               <tr>
                 <th>Employé</th>
-                <th>Ventes</th>
                 <th className="w-[22%]">Chiffre réalisé</th>
                 <th className="text-right">Salaire</th>
                 <th className="text-right">Prime</th>
@@ -149,14 +153,13 @@ export function SalairesClient() {
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.p.id} className={r.p.active ? "" : "opacity-55"}>
+                <tr key={r.line.id} className={r.line.active ? "" : "opacity-55"}>
                   <td>
-                    <p className="text-bone">{r.p.full_name}</p>
+                    <p className="text-bone">{r.line.name}</p>
                     <p className="text-xs text-ash">
-                      {num(r.p.social_score)} SC · {r.bracket.label}
+                      {num(r.line.sc)} SC · {r.bracket.label}
                     </p>
                   </td>
-                  <td className="tabular-nums text-ash">{r.count}</td>
                   <td>
                     <p className="mb-1.5 font-display text-[13px] text-gold-bright">{money(r.revenue)}</p>
                     <Bar value={r.revenue} max={maxRevenue} />
@@ -178,9 +181,13 @@ export function SalairesClient() {
                     {r.paid > 0 ? <Badge tone={r.remaining > 0 ? "gold" : "jade"}>{money(r.paid)}</Badge> : <span className="text-ash">—</span>}
                   </td>
                   <td className="text-right">
-                    <Button size="sm" variant={r.remaining > 0 ? "gold" : "ghost"} disabled={r.due <= 0 && r.remaining <= 0} onClick={() => openPay(r)}>
-                      {r.remaining > 0 ? `Verser ${money(r.remaining)}` : "Bonus"}
-                    </Button>
+                    {data.closed ? (
+                      <Button size="sm" variant={r.remaining > 0 ? "gold" : "ghost"} onClick={() => openPay(r)}>
+                        {r.remaining > 0 ? `Verser ${money(r.remaining)}` : "Bonus"}
+                      </Button>
+                    ) : (
+                      <span className="text-xs text-ash">Après clôture</span>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -215,19 +222,18 @@ export function SalairesClient() {
         </table>
       </div>
       <p className="mt-3 text-xs text-ash">
-        Le salaire suit la position du score dans son palier (bas du palier = minimum, haut = maximum). Sur une période plus longue qu&apos;une semaine, il est multiplié par le nombre de semaines. La prime n&apos;est débloquée que si L&apos;Orbit est en positif sur la période (chiffre − charges − salaires) et que le chiffre de l&apos;employé dépasse son salaire.
+        Le salaire suit la position du score dans son palier (bas du palier = minimum, haut = maximum). Une semaine = du lundi à la clôture du dimanche soir. La prime n&apos;est débloquée que si L&apos;Orbit est en positif sur la semaine (chiffre − charges − salaires) et que le chiffre de l&apos;employé dépasse son salaire.
       </p>
 
       {payments.length > 0 && (
         <>
-          <h2 className="rule-title mb-6 mt-14">Versements de la période</h2>
+          <h2 className="rule-title mb-6 mt-14">Versements de la semaine</h2>
           <div className="overflow-x-auto rounded-2xl border border-line/70 bg-coal/50">
             <table className="table-orbit min-w-[720px]">
               <thead>
                 <tr>
                   <th>Versé le</th>
                   <th>Employé</th>
-                  <th>Période</th>
                   <th>Note</th>
                   <th className="text-right">Montant</th>
                   <th className="w-10" />
@@ -238,9 +244,6 @@ export function SalairesClient() {
                   <tr key={x.id}>
                     <td className="text-ash">{dateFr(x.paid_at)}</td>
                     <td className="text-bone">{names[x.employee_id] ?? "—"}</td>
-                    <td className="text-ash">
-                      {dateFr(x.period_start)} → {dateFr(x.period_end)}
-                    </td>
                     <td className="text-ash">
                       {Number(x.bonus) > 0 && <span className="mr-2 text-jade">dont bonus {money(x.bonus)}</span>}
                       {x.note}
@@ -263,11 +266,11 @@ export function SalairesClient() {
         {paying && (
           <div className="space-y-5">
             <div className="rounded-2xl border border-line bg-ink/50 p-4 text-sm">
-              <p className="text-bone">{paying.p.full_name}</p>
+              <p className="text-bone">{paying.line.name}</p>
               <div className="mt-3 grid grid-cols-2 gap-y-1.5 text-ash">
                 <span>Chiffre réalisé</span>
                 <span className="text-right text-bone">{money(paying.revenue)}</span>
-                <span>Salaire · {num(paying.p.social_score)} SC</span>
+                <span>Salaire · {num(paying.line.sc)} SC</span>
                 <span className="text-right">{money(paying.salary)}</span>
                 <span>Prime {num(paying.bracket.primePct)} %</span>
                 <span className="text-right">{paying.line.primeLocked ? "Bloquée" : money(paying.prime)}</span>

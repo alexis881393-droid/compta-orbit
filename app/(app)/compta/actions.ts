@@ -51,6 +51,7 @@ export async function closePeriod() {
     ) as Closing;
     revalidatePath("/compta");
     revalidatePath("/caisse");
+    revalidatePath("/salaires");
     return row;
   });
 }

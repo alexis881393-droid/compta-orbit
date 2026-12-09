@@ -193,4 +193,5 @@ export type SalaryPayment = {
   paid_at: string;
   paid_by: string | null;
   note: string | null;
+  closing_id?: string | null;
 };
