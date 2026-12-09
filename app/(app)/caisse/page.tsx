@@ -1,5 +1,6 @@
 import { requireLevel } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
+import { RESERVABLE } from "@/lib/catalog";
 import type { MemberCard, MemberTier, Partner, Product } from "@/lib/types";
 import { CaisseClient } from "./CaisseClient";
 
@@ -10,7 +11,8 @@ export default async function CaissePage() {
   const supabase = db();
   const today = new Date().toISOString().slice(0, 10);
   const [products, cards, tiers, partners] = await Promise.all([
-    supabase.from("products").select("*").eq("active", true).order("sort"),
+    // Espaces VIP, salles et privatisations : vendus depuis la page Réservations
+    supabase.from("products").select("*").eq("active", true).not("category", "in", `(${RESERVABLE.join(",")})`).order("sort"),
     supabase
       .from("member_cards")
       .select("id, number, holder_name, tier, status, expires_at")

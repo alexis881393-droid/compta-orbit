@@ -191,6 +191,38 @@ export function ReservationsClient({ me, spaces, staff }: { me: Me; spaces: Prod
         }
       />
 
+      {/* Espaces réservables : un clic ouvre une réservation pré-remplie */}
+      <section className="mb-14 space-y-10">
+        {grouped.map((g) => {
+          const list = spaces.filter((s) => s.category === g);
+          if (!list.length) return null;
+          return (
+            <div key={g}>
+              <h2 className="rule-title mb-6">{categoryLabel(g)}</h2>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-4">
+                {list.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setDraft(emptyDraft(date, s))}
+                    className="group flex flex-col items-center rounded-[1.4rem] border border-line/70 bg-coal/60 px-3 pb-5 pt-5 text-center transition-all duration-500 ease-orbit hover:border-gold/30 hover:bg-onyx active:scale-[0.98]"
+                  >
+                    <ProductMedia product={s} size={84} className="transition-transform duration-700 ease-orbit group-hover:scale-[1.04]" />
+                    <p className="mt-4 font-display text-[11px] leading-snug tracking-[0.12em] text-gold-bright uppercase">{s.name}</p>
+                    <p className="mt-1.5 font-display text-[15px] tracking-wide text-crimson">
+                      {s.pricing === "devis" ? "Sur devis" : `${money(s.price)}${s.pricing === "minute" ? " / min" : ""}`}
+                    </p>
+                    {s.description && <p className="mt-2 line-clamp-2 text-[11px] leading-relaxed text-ash">{s.description}</p>}
+                    <span className="mt-3 text-[11px] text-gold/70 transition-colors group-hover:text-gold">Réserver</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </section>
+
+      <h2 className="rule-title mb-6">Planning</h2>
       <div className="mb-8 flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-1 rounded-full border border-line bg-coal/60 p-1">
           <button type="button" className="rounded-full p-2 text-ash hover:text-bone" onClick={() => setDate(toInputDate(addDays(fromInputDate(date), span === "jour" ? -1 : -7)))} aria-label="Précédent">
