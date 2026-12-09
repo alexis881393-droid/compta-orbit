@@ -75,7 +75,14 @@ export async function openPeriodData() {
       sb.from("sales").select("created_at, total, employee_id, source").eq("voided", false).gt("created_at", start).order("created_at").range(a, b),
     ),
     fetchAll<Charge>((a, b) => sb.from("charges").select("*").gt("created_at", start).order("created_at").range(a, b)),
-    sb.from("profiles").select("id, full_name, social_score, active, hired_at").order("full_name"),
+    sb.from("profiles").select("id, full_name, social_score, active, hired_at, grade:grades(*)").order("full_name"),
   ]);
-  return { start, sales, charges, staff: must(staff) as PayStaff[] };
+  type Row = Omit<PayStaff, "is_admin"> & { grade: { is_admin?: boolean } | { is_admin?: boolean }[] | null };
+  const rows = must(staff) as unknown as Row[];
+  return {
+    start,
+    sales,
+    charges,
+    staff: rows.map(({ grade, ...p }) => ({ ...p, is_admin: !!(Array.isArray(grade) ? grade[0] : grade)?.is_admin })) as PayStaff[],
+  };
 }

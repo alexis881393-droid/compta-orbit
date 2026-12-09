@@ -33,9 +33,18 @@ export async function deleteProduct(id: string) {
   });
 }
 
+async function isAdminGrade(id: string) {
+  const { data } = await db().from("grades").select("is_admin").eq("id", id).maybeSingle();
+  return !!(data as { is_admin?: boolean } | null)?.is_admin;
+}
+
 export async function saveGrade(id: string | undefined, g: Omit<Grade, "id">) {
-  return withLevel(3, async () => {
+  return withLevel(3, async (me) => {
     const payload = { name: g.name.trim(), level: g.level, commission_pct: g.commission_pct, base_salary: g.base_salary, sort: g.sort };
+    if (id && (await isAdminGrade(id))) {
+      if (!me.isAdmin) throw new Error("Seul un admin peut modifier le grade Admin.");
+      payload.level = 3; // le grade Admin garde tous les accès
+    }
     if (id) must(await db().from("grades").update(payload).eq("id", id));
     else must(await db().from("grades").insert(payload));
     done();
@@ -45,6 +54,7 @@ export async function saveGrade(id: string | undefined, g: Omit<Grade, "id">) {
 
 export async function deleteGrade(id: string) {
   return withLevel(3, async () => {
+    if (await isAdminGrade(id)) throw new Error("Le grade Admin ne peut pas être supprimé.");
     must(await db().from("grades").delete().eq("id", id));
     done();
     return null;

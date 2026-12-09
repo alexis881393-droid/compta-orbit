@@ -6,6 +6,7 @@ export type Grade = {
   level: number;
   commission_pct: number;
   base_salary: number;
+  is_admin?: boolean;
   sort: number;
 };
 
@@ -28,6 +29,7 @@ export type Me = {
   full_name: string;
   grade: Grade | null;
   level: number;
+  isAdmin: boolean;
 };
 
 export type Pricing = "unit" | "minute" | "devis";

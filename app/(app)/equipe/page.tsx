@@ -20,5 +20,5 @@ export default async function EquipePage() {
   (sales ?? []).forEach((s) => {
     if (s.employee_id) revenue[s.employee_id] = (revenue[s.employee_id] ?? 0) + Number(s.total);
   });
-  return <EquipeClient meId={me.id} profiles={(profiles ?? []) as Profile[]} grades={(grades ?? []) as Grade[]} revenue={revenue} />;
+  return <EquipeClient meId={me.id} meIsAdmin={me.isAdmin} profiles={(profiles ?? []) as Profile[]} grades={(grades ?? []) as Grade[]} revenue={revenue} />;
 }

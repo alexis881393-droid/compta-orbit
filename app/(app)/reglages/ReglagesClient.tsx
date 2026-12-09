@@ -218,8 +218,9 @@ export function ReglagesClient({ products, grades, tiers }: { products: Product[
               <Panel key={g.id}>
                 <div className="flex items-start justify-between">
                   <p className="font-display text-[14px] tracking-[0.16em] text-gold-bright uppercase">{g.name}</p>
-                  <Badge tone={g.level === 3 ? "gold" : g.level === 2 ? "silver" : "ash"}>{LEVELS[g.level]}</Badge>
+                  <Badge tone={g.is_admin ? "crimson" : g.level === 3 ? "gold" : g.level === 2 ? "silver" : "ash"}>{g.is_admin ? "Admin" : LEVELS[g.level]}</Badge>
                 </div>
+                {g.is_admin && <p className="mt-3 text-xs text-ash">Tous les accès. Pas de salaire ni de prime. Seul un admin peut l&apos;attribuer ou le retirer.</p>}
                 <div className="mt-4 flex justify-end">
                   <Button size="sm" variant="ghost" onClick={() => setGrade({ ...g })}>Modifier</Button>
                 </div>
@@ -231,6 +232,7 @@ export function ReglagesClient({ products, grades, tiers }: { products: Product[
             <p><span className="text-gold">Employé</span> : caisse, réservations, cartes membres, ses propres ventes.</p>
             <p><span className="text-gold">Manager</span> : + toutes les ventes, annulations, partenaires, charges.</p>
             <p><span className="text-gold">Direction</span> : + salaires, comptabilité, équipe, réglages.</p>
+            <p><span className="text-crimson">Admin</span> : comme Direction, sans salaire ni prime. Seul un admin peut donner ou retirer ce grade.</p>
           </div>
         </>
       )}
@@ -323,7 +325,7 @@ export function ReglagesClient({ products, grades, tiers }: { products: Product[
               <input className="field" required value={grade.name} onChange={(e) => setGrade({ ...grade, name: e.target.value })} />
             </Field>
             <Field label="Niveau d'accès" className="sm:col-span-2">
-              <select className="field" value={grade.level} onChange={(e) => setGrade({ ...grade, level: Number(e.target.value) })}>
+              <select className="field" disabled={!!grade.is_admin} value={grade.level} onChange={(e) => setGrade({ ...grade, level: Number(e.target.value) })}>
                 {[1, 2, 3].map((l) => (
                   <option key={l} value={l}>{LEVELS[l]}</option>
                 ))}
@@ -332,8 +334,8 @@ export function ReglagesClient({ products, grades, tiers }: { products: Product[
             <Field label="Ordre (hiérarchie)">
               <input type="number" className="field" value={grade.sort} onChange={(e) => setGrade({ ...grade, sort: Number(e.target.value) || 0 })} />
             </Field>
-            <div className={cx("flex gap-3 sm:col-span-2", grade.id ? "justify-between" : "justify-end")}>
-              {grade.id && (
+            <div className={cx("flex gap-3 sm:col-span-2", grade.id && !grade.is_admin ? "justify-between" : "justify-end")}>
+              {grade.id && !grade.is_admin && (
                 <Button type="button" variant="ghost" className="hover:!text-crimson" onClick={() => deleteGrade(grade.id!, grade.name)}>
                   Supprimer
                 </Button>

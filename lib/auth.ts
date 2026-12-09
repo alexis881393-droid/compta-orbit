@@ -11,7 +11,7 @@ export const getMe = cache(async (): Promise<Me | null> => {
   if (!id) return null;
   const { data } = await db()
     .from("profiles")
-    .select("id, username, full_name, active, grade:grades(id, name, level, commission_pct, base_salary, sort)")
+    .select("id, username, full_name, active, grade:grades(*)")
     .eq("id", id)
     .maybeSingle();
   if (!data) return null;
@@ -22,6 +22,7 @@ export const getMe = cache(async (): Promise<Me | null> => {
     full_name: data.full_name,
     grade,
     level: data.active ? (grade?.level ?? 0) : 0,
+    isAdmin: !!data.active && !!grade?.is_admin,
   };
 });
 

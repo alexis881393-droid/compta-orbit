@@ -49,7 +49,7 @@ export function weeksIn(from: string, to: string): number {
   return Math.max(1, days) / 7;
 }
 
-export type PayStaff = { id: string; full_name: string; social_score: number; active: boolean; hired_at: string };
+export type PayStaff = { id: string; full_name: string; social_score: number; active: boolean; hired_at: string; is_admin?: boolean };
 
 export type PayLine = {
   id: string;
@@ -67,6 +67,7 @@ export type PayLine = {
 /**
  * Paie de toute l'équipe sur une période, avec les conditions de déblocage des primes.
  * Employés comptés : embauchés avant la fin de période, actifs ou ayant vendu.
+ * Les admins n'ont ni salaire ni prime : ils ne sont pas comptés.
  */
 export function computePayroll(input: {
   staff: PayStaff[];
@@ -78,7 +79,7 @@ export function computePayroll(input: {
 }) {
   const weeks = weeksIn(input.from, input.to);
   const base = input.staff
-    .filter((p) => p.hired_at <= input.to && (p.active || input.revenueByEmp.has(p.id)))
+    .filter((p) => !p.is_admin && p.hired_at <= input.to && (p.active || input.revenueByEmp.has(p.id)))
     .map((p) => {
       const revenue = input.revenueByEmp.get(p.id) ?? 0;
       return { p, revenue, bracket: bracketOf(p.social_score), salary: Math.round(weeklySalary(p.social_score) * weeks) };

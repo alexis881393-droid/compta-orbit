@@ -3,14 +3,9 @@
 -- À exécuter APRÈS 01_schema.sql et AVANT de créer le premier compte.
 -- =============================================================
 
-insert into public.grades (name, level, commission_pct, base_salary, sort) values
-  ('Stagiaire',     1, 10, 0, 10),
-  ('Serveur',       1, 15, 0, 20),
-  ('Barman',        1, 15, 0, 30),
-  ('Hôtesse VIP',   1, 15, 0, 40),
-  ('Chef de salle', 2, 20, 0, 50),
-  ('Gérant',        3, 25, 0, 60),
-  ('Direction',     3,  0, 0, 70)
+-- Seul le grade Admin est créé : les autres grades sont créés depuis Réglages.
+insert into public.grades (name, level, is_admin, sort) values
+  ('Admin', 3, true, 0)
 on conflict (name) do nothing;
 
 insert into public.products (name, category, description, price, pricing, min_qty, is_bar, badges, image_url, sort) values

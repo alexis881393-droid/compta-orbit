@@ -12,11 +12,13 @@ import { createEmployee, resetPassword, updateEmployee } from "./actions";
 
 export function EquipeClient({
   meId,
+  meIsAdmin,
   profiles,
   grades,
   revenue,
 }: {
   meId: string;
+  meIsAdmin: boolean;
   profiles: Profile[];
   grades: Grade[];
   revenue: Record<string, number>;
@@ -30,6 +32,9 @@ export function EquipeClient({
   const [created, setCreated] = useState<{ username: string; password: string } | null>(null);
 
   const gradeOf = (id: string | null) => grades.find((g) => g.id === id);
+  // Le grade Admin ne peut être donné que par un admin
+  const assignable = grades.filter((g) => meIsAdmin || !g.is_admin);
+  const locked = (p: Profile) => !meIsAdmin && !!gradeOf(p.grade_id)?.is_admin;
   const active = profiles.filter((p) => p.active);
 
   function submitCreate(e: React.FormEvent) {
@@ -80,7 +85,7 @@ export function EquipeClient({
         subtitle="Comptes employés, grades et accès. Chaque employé se connecte avec son pseudo et son mot de passe. Aucun email."
         actions={
           <Button
-            onClick={() => setCreating({ username: "", full_name: "", grade_id: grades[0]?.id ?? "", password: "", social_score: 0 })}
+            onClick={() => setCreating({ username: "", full_name: "", grade_id: (assignable.find((g) => !g.is_admin) ?? assignable[0])?.id ?? "", password: "", social_score: 0 })}
             icon={<Plus size={14} />}
           >
             Ajouter un employé
@@ -133,23 +138,33 @@ export function EquipeClient({
                     <td className="font-display text-[11px] text-ash">{p.username}</td>
                     <td className="text-bone">{g?.name ?? "—"}</td>
                     <td>
-                      <Badge tone={g?.level === 3 ? "gold" : g?.level === 2 ? "silver" : "ash"}>{LEVELS[g?.level ?? 0] ?? "Aucun"}</Badge>
+                      {g?.is_admin ? (
+                        <Badge tone="crimson">Admin</Badge>
+                      ) : (
+                        <Badge tone={g?.level === 3 ? "gold" : g?.level === 2 ? "silver" : "ash"}>{LEVELS[g?.level ?? 0] ?? "Aucun"}</Badge>
+                      )}
                     </td>
                     <td className="text-right">
-                      <p className="font-display text-[12px] text-bone">{num(p.social_score)} SC</p>
-                      <p className="text-[11px] text-ash">
-                        {money(weeklySalary(p.social_score))}/sem · prime {num(bracketOf(p.social_score).primePct)} %
-                      </p>
+                      {g?.is_admin ? (
+                        <p className="text-[11px] text-ash">Sans salaire ni prime</p>
+                      ) : (
+                        <>
+                          <p className="font-display text-[12px] text-bone">{num(p.social_score)} SC</p>
+                          <p className="text-[11px] text-ash">
+                            {money(weeklySalary(p.social_score))}/sem · prime {num(bracketOf(p.social_score).primePct)} %
+                          </p>
+                        </>
+                      )}
                     </td>
                     <td className="text-ash">{dateFr(p.hired_at)}</td>
                     <td className="text-right font-display text-[12px] text-gold-bright">{money(revenue[p.id] ?? 0)}</td>
                     <td>{p.active ? <Badge tone="jade">Actif</Badge> : <Badge tone="crimson">Désactivé</Badge>}</td>
                     <td>
                       <div className="flex justify-end gap-1">
-                        <Button size="sm" variant="ghost" onClick={() => setEditing({ ...p })}>
+                        <Button size="sm" variant="ghost" disabled={locked(p)} title={locked(p) ? "Compte admin : modifiable par un admin uniquement" : undefined} onClick={() => setEditing({ ...p })}>
                           Modifier
                         </Button>
-                        <Button size="sm" variant="ghost" onClick={() => setPwdFor({ p, password: "" })} title="Nouveau mot de passe">
+                        <Button size="sm" variant="ghost" disabled={locked(p)} onClick={() => setPwdFor({ p, password: "" })} title={locked(p) ? "Compte admin : modifiable par un admin uniquement" : "Nouveau mot de passe"}>
                           <Key size={14} weight="light" />
                         </Button>
                       </div>
@@ -171,12 +186,12 @@ export function EquipeClient({
               <span className="text-xs text-ash">{profiles.filter((p) => p.grade_id === g.id && p.active).length}</span>
             </div>
             <p className="mt-2 text-xs text-ash">
-              {LEVELS[g.level]}
+              {g.is_admin ? "Admin · sans salaire ni prime" : LEVELS[g.level]}
             </p>
           </div>
         ))}
       </div>
-      <p className="mt-4 text-xs text-ash">Les grades définissent les accès. Le salaire et la prime dépendent du score social.</p>
+      <p className="mt-4 text-xs text-ash">Les grades définissent les accès et se créent dans Réglages. Le salaire et la prime dépendent du score social ; les admins n&apos;en ont pas.</p>
 
       {/* Création */}
       <Modal open={!!creating} onClose={() => setCreating(null)} title="Nouvel employé">
@@ -197,9 +212,10 @@ export function EquipeClient({
             </Field>
             <Field label="Grade">
               <select className="field" required value={creating.grade_id} onChange={(e) => setCreating({ ...creating, grade_id: e.target.value })}>
-                {grades.map((g) => (
+                {!assignable.length && <option value="">Créez d&apos;abord un grade dans Réglages</option>}
+                {assignable.map((g) => (
                   <option key={g.id} value={g.id}>
-                    {g.name} · {LEVELS[g.level]}
+                    {g.name} · {g.is_admin ? "Admin" : LEVELS[g.level]}
                   </option>
                 ))}
               </select>
@@ -226,9 +242,9 @@ export function EquipeClient({
             <Field label="Grade">
               <select className="field" value={editing.grade_id ?? ""} onChange={(e) => setEditing({ ...editing, grade_id: e.target.value || null })}>
                 <option value="">Aucun (pas d&apos;accès)</option>
-                {grades.map((g) => (
+                {assignable.map((g) => (
                   <option key={g.id} value={g.id}>
-                    {g.name} · {LEVELS[g.level]}
+                    {g.name} · {g.is_admin ? "Admin" : LEVELS[g.level]}
                   </option>
                 ))}
               </select>

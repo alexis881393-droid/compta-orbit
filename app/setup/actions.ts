@@ -18,8 +18,13 @@ export async function createFirstDirector(_: string | null, form: FormData): Pro
   if (!password) return "Mot de passe requis.";
 
   const sb = db();
-  const { data: grade } = await sb.from("grades").select("id").order("level", { ascending: false }).order("sort", { ascending: false }).limit(1).maybeSingle();
-  if (!grade) return "Aucun grade trouvé : exécutez d'abord 02_seed.sql.";
+  // Le premier compte reçoit le grade Admin (créé s'il n'existe pas encore)
+  let { data: grade } = await sb.from("grades").select("id").eq("is_admin", true).maybeSingle();
+  if (!grade) {
+    const ins = await sb.from("grades").insert({ name: "Admin", level: 3, is_admin: true, sort: 0 }).select("id").single();
+    if (ins.error) return "Grade Admin introuvable : exécutez d'abord les scripts SQL (dont 06_admin.sql).";
+    grade = ins.data;
+  }
 
   const { data, error } = await sb
     .from("profiles")

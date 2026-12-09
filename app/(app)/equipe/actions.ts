@@ -7,6 +7,18 @@ import { hashPassword } from "@/lib/session";
 
 const USERNAME = /^[a-z0-9._-]{2,32}$/;
 const score = (n: number) => Math.max(0, Math.round(Number(n) || 0));
+const ADMIN_ONLY = "Seul un admin peut donner, retirer ou modifier le grade Admin.";
+
+async function gradeIsAdmin(gradeId: string | null | undefined) {
+  if (!gradeId) return false;
+  const { data } = await db().from("grades").select("is_admin").eq("id", gradeId).maybeSingle();
+  return !!(data as { is_admin?: boolean } | null)?.is_admin;
+}
+
+async function profileIsAdmin(id: string) {
+  const { data } = await db().from("profiles").select("grade_id").eq("id", id).maybeSingle();
+  return gradeIsAdmin((data as { grade_id: string | null } | null)?.grade_id);
+}
 
 export async function createEmployee(input: {
   username: string;
@@ -15,7 +27,8 @@ export async function createEmployee(input: {
   password: string;
   social_score: number;
 }): Promise<R<null>> {
-  return withLevel(3, async () => {
+  return withLevel(3, async (me) => {
+    if (!me.isAdmin && (await gradeIsAdmin(input.grade_id))) throw new Error(ADMIN_ONLY);
     const username = input.username.trim().toLowerCase();
     if (!USERNAME.test(username)) throw new Error("Pseudo : lettres minuscules, chiffres, point ou tiret.");
     if (!input.full_name.trim()) throw new Error("Nom RP requis.");
@@ -38,6 +51,7 @@ export async function updateEmployee(input: {
 }): Promise<R<null>> {
   return withLevel(3, async (me) => {
     if (input.id === me.id && !input.active) throw new Error("Vous ne pouvez pas désactiver votre propre compte.");
+    if (!me.isAdmin && ((await profileIsAdmin(input.id)) || (await gradeIsAdmin(input.grade_id)))) throw new Error(ADMIN_ONLY);
     must(
       await db()
         .from("profiles")
@@ -50,7 +64,8 @@ export async function updateEmployee(input: {
 }
 
 export async function resetPassword(id: string, password: string): Promise<R<null>> {
-  return withLevel(3, async () => {
+  return withLevel(3, async (me) => {
+    if (!me.isAdmin && (await profileIsAdmin(id))) throw new Error("Seul un admin peut changer le mot de passe d'un admin.");
     if (!password) throw new Error("Mot de passe requis.");
     must(await db().from("profiles").update({ password_hash: hashPassword(password) }).eq("id", id));
     return null;
