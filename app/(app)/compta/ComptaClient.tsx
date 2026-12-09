@@ -1,325 +1,523 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ledgerData, type SaleLite } from "./actions";
+import { ArrowLeft, CaretRight } from "@phosphor-icons/react";
+import { ledgerData, weekSales, type SaleLite, type StaffLite } from "./actions";
 import { SOURCES, chargeLabel } from "@/lib/catalog";
-import { dateFr, isoRange, money, periodRange, toInputDate } from "@/lib/format";
-import type { Charge, SaleSource, SalaryPayment } from "@/lib/types";
-import { Empty, PageHeader, PeriodPicker, cx, useToast } from "@/components/ui";
+import { addDays, dateFr, dateShort, fromInputDate, isoRange, money, num, startOfDay, timeFr, toInputDate } from "@/lib/format";
+import { payFor } from "@/lib/payroll";
+import type { Charge, Sale, SaleSource } from "@/lib/types";
+import { Badge, Empty, Field, PageHeader, cx, useToast } from "@/components/ui";
 
-type Entry = { date: string; label: string; kind: string; inAmt: number; outAmt: number };
+/** Part reversée à la holding sur le résultat final. */
+const HOLDING = { name: "Trivium Capital Group", pct: 50 };
 
-const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+type PayLine = { id: string; name: string; sc: number; revenue: number; salary: number; prime: number; primePct: number };
 
-/* Plaque de métal brossé */
-function Plate({
-  finish,
-  label,
-  value,
-  foot,
-  big,
-  className,
-}: {
-  finish: "gold" | "steel" | "black" | "crimson";
-  label: string;
-  value: string;
-  foot?: React.ReactNode;
-  big?: boolean;
-  className?: string;
-}) {
-  return (
-    <div className={cx("rounded-[1.6rem] p-[3px]", finish === "black" ? "bg-gradient-to-br from-gold/60 via-gold-deep/30 to-gold/50" : "bg-gradient-to-br from-white/40 via-white/5 to-white/25", className)}>
-      <div
+type Week = {
+  key: string; // lundi, "AAAA-MM-JJ"
+  from: string;
+  to: string;
+  revenue: number;
+  salesCount: number;
+  charges: number;
+  chargeList: Charge[];
+  salaries: number;
+  primes: number;
+  payroll: PayLine[];
+  beforePrimes: number;
+  afterPrimes: number;
+  holding: number;
+  net: number;
+  current: boolean;
+};
+
+const mondayOf = (d: Date) => {
+  const x = startOfDay(d);
+  return addDays(x, -((x.getDay() + 6) % 7));
+};
+
+/** Construit toutes les semaines, de la première écriture à la semaine en cours. */
+function buildWeeks(sales: SaleLite[], charges: Charge[], staff: StaffLite[]): Week[] {
+  const thisMonday = mondayOf(new Date());
+  const firstDates = [
+    ...(sales[0] ? [new Date(sales[0].created_at)] : []),
+    ...(charges[0] ? [fromInputDate(charges[0].spent_at)] : []),
+  ];
+  const start = firstDates.length ? mondayOf(new Date(Math.min(...firstDates.map((d) => d.getTime())))) : thisMonday;
+
+  type Acc = { revenue: number; count: number; byEmp: Map<string, number>; charges: Charge[] };
+  const acc = new Map<string, Acc>();
+  const get = (k: string) => {
+    let a = acc.get(k);
+    if (!a) acc.set(k, (a = { revenue: 0, count: 0, byEmp: new Map(), charges: [] }));
+    return a;
+  };
+  for (const s of sales) {
+    const a = get(toInputDate(mondayOf(new Date(s.created_at))));
+    const t = Number(s.total);
+    a.revenue += t;
+    a.count += 1;
+    if (s.employee_id) a.byEmp.set(s.employee_id, (a.byEmp.get(s.employee_id) ?? 0) + t);
+  }
+  for (const c of charges) get(toInputDate(mondayOf(fromInputDate(c.spent_at)))).charges.push(c);
+
+  const weeks: Week[] = [];
+  for (let m = start; m <= thisMonday; m = addDays(m, 7)) {
+    const key = toInputDate(m);
+    const to = toInputDate(addDays(m, 6));
+    const a = acc.get(key) ?? { revenue: 0, count: 0, byEmp: new Map<string, number>(), charges: [] };
+    // Employés payés cette semaine : embauchés avant la fin de semaine, actifs ou ayant vendu
+    const payroll: PayLine[] = staff
+      .filter((p) => p.hired_at <= to && (p.active || a.byEmp.has(p.id)))
+      .map((p) => {
+        const revenue = a.byEmp.get(p.id) ?? 0;
+        const pay = payFor(p.social_score, revenue);
+        return { id: p.id, name: p.full_name, sc: p.social_score, revenue, salary: pay.salary, prime: pay.prime, primePct: pay.bracket.primePct };
+      })
+      .sort((x, y) => y.revenue - x.revenue || x.name.localeCompare(y.name));
+    const chargesTotal = a.charges.reduce((t, c) => t + Number(c.amount), 0);
+    const salaries = payroll.reduce((t, p) => t + p.salary, 0);
+    const primes = payroll.reduce((t, p) => t + p.prime, 0);
+    const beforePrimes = a.revenue - chargesTotal - salaries;
+    const afterPrimes = beforePrimes - primes;
+    const holding = afterPrimes > 0 ? Math.round(afterPrimes * HOLDING.pct) / 100 : 0;
+    weeks.push({
+      key,
+      from: key,
+      to,
+      revenue: a.revenue,
+      salesCount: a.count,
+      charges: chargesTotal,
+      chargeList: a.charges,
+      salaries,
+      primes,
+      payroll,
+      beforePrimes,
+      afterPrimes,
+      holding,
+      net: afterPrimes - holding,
+      current: key === toInputDate(thisMonday),
+    });
+  }
+  return weeks.reverse();
+}
+
+const weekLabel = (w: Week) => `${dateShort(fromInputDate(w.from))} → ${dateShort(fromInputDate(w.to))}`;
+
+/* ---------- Tableau en cascade ---------- */
+function Statement({ w }: { w: Week }) {
+  const line = (label: string, value: number, opts: { sign?: "−"; total?: boolean; hint?: string } = {}) => (
+    <div
+      className={cx(
+        "flex items-baseline justify-between gap-6 px-6 py-3.5",
+        opts.total ? "border-y border-gold/25 bg-gold/[0.04]" : "border-b border-line/50",
+      )}
+    >
+      <span className={cx("text-sm", opts.total ? "font-display text-[11px] tracking-[0.24em] text-gold uppercase" : "text-bone")}>
+        {label}
+        {opts.hint && <span className="ml-2 text-xs text-ash">{opts.hint}</span>}
+      </span>
+      <span
         className={cx(
-          `metal-${finish}`,
-          "relative flex h-full flex-col justify-between overflow-hidden rounded-[calc(1.6rem-3px)] p-6 md:p-7 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),inset_0_-1px_0_rgba(0,0,0,0.4)]",
+          "tabular-nums",
+          opts.total ? "font-display text-[15px]" : "text-sm",
+          opts.sign === "−" ? "text-crimson" : opts.total ? (value < 0 ? "text-crimson" : "text-bone") : "text-gold-bright",
         )}
       >
-        {/* vis de fixation */}
-        {["left-3 top-3", "right-3 top-3", "left-3 bottom-3", "right-3 bottom-3"].map((pos) => (
-          <span key={pos} className={cx("absolute size-2 rounded-full bg-[radial-gradient(circle_at_35%_35%,rgba(255,255,255,0.7),rgba(0,0,0,0.45))]", pos)} />
-        ))}
-        <p className="engraved text-[10px] font-medium tracking-[0.34em] uppercase opacity-75">{label}</p>
-        <p className={cx("engraved font-display tracking-wide", big ? "mt-10 text-[clamp(30px,4.2vw,56px)] leading-none" : "mt-6 text-[clamp(20px,2vw,28px)]")}>{value}</p>
-        {foot && <div className="engraved mt-4 text-xs opacity-80">{foot}</div>}
+        {opts.sign === "−" ? `− ${money(value)}` : money(value)}
+      </span>
+    </div>
+  );
+  return (
+    <div className="bezel">
+      <div className="bezel-core overflow-hidden !p-0">
+        {line("Chiffre d'affaires", w.revenue, { hint: `${w.salesCount} vente${w.salesCount > 1 ? "s" : ""}` })}
+        {line("Charges", w.charges, { sign: "−" })}
+        {line("Salaires", w.salaries, { sign: "−" })}
+        {line("Résultat", w.beforePrimes, { total: true })}
+        {line("Primes", w.primes, { sign: "−" })}
+        {line("Résultat après primes", w.afterPrimes, { total: true })}
+        {line(HOLDING.name, w.holding, { sign: "−", hint: `${HOLDING.pct} %` })}
+        <div className="metal-gold relative flex items-baseline justify-between gap-6 px-6 py-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]">
+          <span className="engraved font-display text-[11px] tracking-[0.28em] uppercase">Résultat net L&apos;Orbit</span>
+          <span className="engraved font-display text-[clamp(20px,2.4vw,30px)] leading-none">{money(w.net)}</span>
+        </div>
       </div>
     </div>
   );
 }
 
-function MonthlyChart({ data }: { data: { key: string; label: string; inAmt: number; outAmt: number }[] }) {
+/* ---------- Graphique hebdomadaire ---------- */
+function WeeklyChart({ weeks }: { weeks: Week[] }) {
+  const data = weeks.slice(0, 12).reverse();
   const W = 760;
   const H = 240;
   const pad = { l: 8, r: 8, t: 16, b: 28 };
-  const max = Math.max(1, ...data.map((d) => Math.max(d.inAmt, d.outAmt)));
-  const slot = (W - pad.l - pad.r) / data.length;
-  const bw = Math.min(16, slot / 3.2);
-  const y = (v: number) => pad.t + (H - pad.t - pad.b) * (1 - v / max);
-  const net = data.map((d, i) => `${pad.l + slot * i + slot / 2},${y(Math.max(0, d.inAmt - d.outAmt))}`).join(" ");
+  const max = Math.max(1, ...data.map((d) => Math.max(d.revenue, Math.abs(d.net))));
+  const slot = (W - pad.l - pad.r) / Math.max(1, data.length);
+  const bw = Math.min(18, slot / 3.2);
+  const base = H - pad.b;
+  const h = (v: number) => (H - pad.t - pad.b) * (Math.abs(v) / max);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Entrées et sorties sur 12 mois">
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Chiffre d'affaires et résultat net par semaine">
       <defs>
-        <linearGradient id="bar-in" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id="bar-ca" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#f2dfa6" />
           <stop offset="1" stopColor="#9b7a39" />
         </linearGradient>
-        <linearGradient id="bar-out" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id="bar-net" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ede6d4" />
+          <stop offset="1" stopColor="#5f5a51" />
+        </linearGradient>
+        <linearGradient id="bar-neg" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#e0485c" />
           <stop offset="1" stopColor="#6e1020" />
         </linearGradient>
       </defs>
       {[0.25, 0.5, 0.75, 1].map((f) => (
-        <line key={f} x1={pad.l} x2={W - pad.r} y1={y(max * f)} y2={y(max * f)} stroke="#2b261e" strokeDasharray="2 4" />
+        <line key={f} x1={pad.l} x2={W - pad.r} y1={base - (H - pad.t - pad.b) * f} y2={base - (H - pad.t - pad.b) * f} stroke="#2b261e" strokeDasharray="2 4" />
       ))}
       {data.map((d, i) => {
-        const cxm = pad.l + slot * i + slot / 2;
+        const cx0 = pad.l + slot * i + slot / 2;
         return (
           <g key={d.key}>
-            <title>{`${d.label} · entrées ${money(d.inAmt)} · sorties ${money(d.outAmt)}`}</title>
-            <rect x={cxm - bw - 2} y={y(d.inAmt)} width={bw} height={Math.max(0, H - pad.b - y(d.inAmt))} rx={3} fill="url(#bar-in)" />
-            <rect x={cxm + 2} y={y(d.outAmt)} width={bw} height={Math.max(0, H - pad.b - y(d.outAmt))} rx={3} fill="url(#bar-out)" />
-            <text x={cxm} y={H - 8} textAnchor="middle" fontSize="10" fill="#8e877b">
-              {d.label}
+            <title>{`Semaine ${weekLabel(d)} · CA ${money(d.revenue)} · net ${money(d.net)}`}</title>
+            <rect x={cx0 - bw - 2} y={base - h(d.revenue)} width={bw} height={h(d.revenue)} rx={3} fill="url(#bar-ca)" />
+            <rect x={cx0 + 2} y={base - h(d.net)} width={bw} height={h(d.net)} rx={3} fill={d.net < 0 ? "url(#bar-neg)" : "url(#bar-net)"} />
+            <text x={cx0} y={H - 8} textAnchor="middle" fontSize="10" fill={d.current ? "#d9c07f" : "#8e877b"}>
+              {dateShort(fromInputDate(d.from))}
             </text>
           </g>
         );
       })}
-      <polyline points={net} fill="none" stroke="#ede6d4" strokeWidth="1" strokeDasharray="3 3" opacity="0.6" />
     </svg>
   );
 }
 
-export function ComptaClient() {
+/* ---------- Détail d'une semaine ---------- */
+type SortKey = "recent" | "ancien" | "montant_desc" | "montant_asc";
+
+function WeekDetail({ w, names, onBack }: { w: Week; names: Record<string, string>; onBack: () => void }) {
   const toast = useToast();
-  const [range, setRange] = useState(periodRange("mois"));
-  const [sales, setSales] = useState<SaleLite[]>([]);
-  const [charges, setCharges] = useState<Charge[]>([]);
-  const [salaries, setSalaries] = useState<SalaryPayment[]>([]);
-  const [year, setYear] = useState<{ sales: SaleLite[]; charges: Charge[]; salaries: SalaryPayment[] }>({ sales: [], charges: [], salaries: [] });
-  const [loading, setLoading] = useState(true);
+  const [sales, setSales] = useState<Sale[] | null>(null);
+  const [employee, setEmployee] = useState("");
+  const [source, setSource] = useState<SaleSource | "">("");
+  const [q, setQ] = useState("");
+  const [sort, setSort] = useState<SortKey>("recent");
+  const [showVoided, setShowVoided] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    const r = isoRange(w.from, w.to);
+    weekSales(r.gte, r.lte).then((res) => {
+      if (!alive) return;
+      if (!res.ok) return toast(res.error, "err");
+      setSales(res.data);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [w.from, w.to, toast]);
+
+  const sellers = useMemo(() => [...new Set((sales ?? []).map((s) => s.employee_id).filter(Boolean))] as string[], [sales]);
+
+  const filtered = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    const list = (sales ?? []).filter(
+      (x) =>
+        (showVoided || !x.voided) &&
+        (!employee || x.employee_id === employee) &&
+        (!source || x.source === source) &&
+        (!s ||
+          String(x.number).includes(s) ||
+          (x.customer_name ?? "").toLowerCase().includes(s) ||
+          (x.sale_items ?? []).some((i) => i.name.toLowerCase().includes(s))),
+    );
+    const by: Record<SortKey, (a: Sale, b: Sale) => number> = {
+      recent: (a, b) => b.created_at.localeCompare(a.created_at),
+      ancien: (a, b) => a.created_at.localeCompare(b.created_at),
+      montant_desc: (a, b) => Number(b.total) - Number(a.total),
+      montant_asc: (a, b) => Number(a.total) - Number(b.total),
+    };
+    return list.sort(by[sort]);
+  }, [sales, employee, source, q, sort, showVoided]);
+
+  const filteredTotal = filtered.filter((s) => !s.voided).reduce((t, s) => t + Number(s.total), 0);
+
+  return (
+    <div className="animate-rise">
+      <button type="button" onClick={onBack} className="mb-8 inline-flex items-center gap-2 text-sm text-ash transition-colors duration-300 ease-orbit hover:text-gold">
+        <ArrowLeft size={14} /> Toutes les semaines
+      </button>
+      <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 className="font-display text-[22px] tracking-[0.18em] text-gilded uppercase">Semaine du {dateFr(fromInputDate(w.from))}</h2>
+          <p className="mt-1 text-sm text-ash">au {dateFr(fromInputDate(w.to))}</p>
+        </div>
+        {w.current && <Badge tone="gold">En cours</Badge>}
+      </div>
+
+      <div className="mb-14 grid gap-10 xl:grid-cols-2">
+        <Statement w={w} />
+        <div className="space-y-10">
+          <div>
+            <h3 className="rule-title mb-5">Salaires et primes</h3>
+            {!w.payroll.length ? (
+              <p className="text-sm text-ash">Aucun employé sur cette semaine.</p>
+            ) : (
+              <div className="overflow-x-auto rounded-2xl border border-line/70 bg-coal/50">
+                <table className="table-orbit min-w-[520px]">
+                  <thead>
+                    <tr>
+                      <th>Employé</th>
+                      <th className="text-right">Chiffre</th>
+                      <th className="text-right">Salaire</th>
+                      <th className="text-right">Prime</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {w.payroll.map((p) => (
+                      <tr key={p.id}>
+                        <td>
+                          <p className="text-bone">{p.name}</p>
+                          <p className="text-[11px] text-ash">{num(p.sc)} SC</p>
+                        </td>
+                        <td className="text-right tabular-nums text-gold-bright">{money(p.revenue)}</td>
+                        <td className="text-right tabular-nums text-ash">{money(p.salary)}</td>
+                        <td className="text-right tabular-nums text-ash">
+                          {money(p.prime)} <span className="text-[11px] text-gold/70">{num(p.primePct)} %</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+          <div>
+            <h3 className="rule-title mb-5">Charges</h3>
+            {!w.chargeList.length ? (
+              <p className="text-sm text-ash">Aucune charge cette semaine.</p>
+            ) : (
+              <ul className="divide-y divide-line/50 rounded-2xl border border-line/70 bg-coal/50">
+                {w.chargeList.map((c) => (
+                  <li key={c.id} className="flex items-baseline justify-between gap-4 px-4 py-3 text-sm">
+                    <span>
+                      <span className="text-bone">{c.label}</span>
+                      <span className="ml-2 text-xs text-ash">
+                        {chargeLabel(c.category)} · {dateShort(fromInputDate(c.spent_at))}
+                      </span>
+                    </span>
+                    <span className="tabular-nums text-crimson">− {money(c.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <h3 className="rule-title mb-6">Ventes de la semaine</h3>
+      <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_auto] lg:items-end">
+        <Field label="Recherche">
+          <input className="field !py-2" value={q} onChange={(e) => setQ(e.target.value)} placeholder="N°, client, produit…" />
+        </Field>
+        <Field label="Employé">
+          <select className="field !py-2" value={employee} onChange={(e) => setEmployee(e.target.value)}>
+            <option value="">Tous</option>
+            {sellers.map((id) => (
+              <option key={id} value={id}>{names[id] ?? "—"}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Origine">
+          <select className="field !py-2" value={source} onChange={(e) => setSource(e.target.value as SaleSource | "")}>
+            <option value="">Toutes</option>
+            {(Object.keys(SOURCES) as SaleSource[]).map((k) => (
+              <option key={k} value={k}>{SOURCES[k]}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Trier par">
+          <select className="field !py-2" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
+            <option value="recent">Plus récentes</option>
+            <option value="ancien">Plus anciennes</option>
+            <option value="montant_desc">Montant décroissant</option>
+            <option value="montant_asc">Montant croissant</option>
+          </select>
+        </Field>
+        <label className="flex items-center gap-2 pb-2.5 text-sm text-ash">
+          <input type="checkbox" className="size-4 accent-[#d9c07f]" checked={showVoided} onChange={(e) => setShowVoided(e.target.checked)} />
+          Annulées
+        </label>
+      </div>
+
+      {sales === null ? (
+        <p className="py-10 text-center text-sm text-ash">Chargement des ventes…</p>
+      ) : !filtered.length ? (
+        <Empty title="Aucune vente">Aucune vente ne correspond aux filtres.</Empty>
+      ) : (
+        <>
+          <div className="overflow-x-auto rounded-2xl border border-line/70 bg-coal/50">
+            <table className="table-orbit min-w-[860px]">
+              <thead>
+                <tr>
+                  <th>N°</th>
+                  <th>Date</th>
+                  <th>Employé</th>
+                  <th>Origine</th>
+                  <th>Articles</th>
+                  <th className="text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((s) => {
+                  const items = (s.sale_items ?? []).map((i) => `${num(i.qty)}× ${i.name}`).join(", ");
+                  return (
+                    <tr key={s.id} className={s.voided ? "opacity-45" : ""}>
+                      <td className="font-display text-[11px] text-ash">#{s.number}</td>
+                      <td className="whitespace-nowrap">
+                        <span className="text-bone">{dateShort(s.created_at)}</span>
+                        <span className="ml-2 text-gold">{timeFr(s.created_at)}</span>
+                      </td>
+                      <td>{names[s.employee_id ?? ""] ?? "—"}</td>
+                      <td>
+                        <Badge tone={s.source === "caisse" ? "ash" : s.source === "reservation" ? "gold" : "silver"}>{SOURCES[s.source]}</Badge>
+                      </td>
+                      <td className="max-w-[360px] truncate text-ash" title={items}>
+                        {items || "—"}
+                      </td>
+                      <td className={cx("text-right font-display text-[13px]", s.voided ? "text-ash line-through" : "text-gold-bright")}>{money(s.total)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-right text-sm text-ash">
+            {filtered.length} vente{filtered.length > 1 ? "s" : ""} · <span className="text-gold-bright">{money(filteredTotal)}</span>
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Page ---------- */
+const SUBTITLE = `Chiffre d'affaires − charges − salaires − primes, puis ${HOLDING.pct} % reversés à ${HOLDING.name}. Une archive par semaine, du lundi au dimanche.`;
+
+type LedgerData = { sales: SaleLite[]; charges: Charge[]; staff: StaffLite[] };
+
+export function ComptaClient({ initial }: { initial?: LedgerData }) {
+  const toast = useToast();
+  const [data, setData] = useState<LedgerData | null>(initial ?? null);
+  const [openKey, setOpenKey] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
-    const r = isoRange(range.from, range.to);
-    const now = new Date();
-    const y0 = toInputDate(new Date(now.getFullYear(), now.getMonth() - 11, 1));
-    const y1 = toInputDate(new Date(now.getFullYear(), now.getMonth() + 1, 0));
-    const yr = isoRange(y0, y1);
-    const res = await ledgerData(
-      { gteIso: r.gte, lteIso: r.lte, from: range.from, to: range.to },
-      { gteIso: yr.gte, lteIso: yr.lte, from: y0, to: y1 },
-    );
-    if (!res.ok) toast(res.error, "err");
-    else {
-      setSales(res.data.cur.sales);
-      setCharges(res.data.cur.charges);
-      setSalaries(res.data.cur.salaries);
-      setYear(res.data.year);
-    }
-    setLoading(false);
-  }, [range, toast]);
+    const res = await ledgerData();
+    if (!res.ok) return toast(res.error, "err");
+    setData(res.data);
+  }, [toast]);
   useEffect(() => {
-    load();
-  }, [load]);
+    if (!initial) load();
+  }, [load, initial]);
 
-  const totalIn = sales.reduce((t, s) => t + Number(s.total), 0);
-  const totalCharges = charges.reduce((t, c) => t + Number(c.amount), 0);
-  const totalSalaries = salaries.reduce((t, s) => t + Number(s.amount), 0);
-  const totalOut = totalCharges + totalSalaries;
-  const net = totalIn - totalOut;
-  const margin = totalIn > 0 ? (net / totalIn) * 100 : 0;
+  const weeks = useMemo(() => (data ? buildWeeks(data.sales, data.charges, data.staff) : []), [data]);
+  const names = useMemo(() => Object.fromEntries((data?.staff ?? []).map((s) => [s.id, s.full_name])), [data]);
+  const open = weeks.find((w) => w.key === openKey);
 
-  const bySource = (Object.keys(SOURCES) as SaleSource[]).map((k) => ({
-    label: SOURCES[k],
-    value: sales.filter((s) => s.source === k).reduce((t, s) => t + Number(s.total), 0),
-  }));
-  const outBreakdown = useMemo(() => {
-    const m = new Map<string, number>();
-    charges.forEach((c) => m.set(chargeLabel(c.category), (m.get(chargeLabel(c.category)) ?? 0) + Number(c.amount)));
-    if (totalSalaries) m.set("Salaires", totalSalaries);
-    return [...m.entries()].sort((a, b) => b[1] - a[1]);
-  }, [charges, totalSalaries]);
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [openKey]);
 
-  // Trésorerie par moyen de paiement (salaires comptés en banque)
-  const treasury = [{ key: "caisse", label: "Caisse", inn: totalIn, out: totalOut, net }];
+  if (!data) {
+    return (
+      <>
+        <PageHeader title="Comptabilité" subtitle={SUBTITLE} />
+        <p className="py-20 text-center text-sm text-ash">Chargement…</p>
+      </>
+    );
+  }
 
-  const monthly = useMemo(() => {
-    const now = new Date();
-    return Array.from({ length: 12 }, (_, i) => {
-      const d = new Date(now.getFullYear(), now.getMonth() - 11 + i, 1);
-      const key = `${d.getFullYear()}-${d.getMonth()}`;
-      const same = (iso: string) => {
-        const x = new Date(iso);
-        return x.getFullYear() === d.getFullYear() && x.getMonth() === d.getMonth();
-      };
-      const sameDate = (ymd: string) => {
-        const [yy, mm] = ymd.split("-").map(Number);
-        return yy === d.getFullYear() && mm - 1 === d.getMonth();
-      };
-      return {
-        key,
-        label: MONTHS[d.getMonth()],
-        inAmt: year.sales.filter((s) => same(s.created_at)).reduce((t, s) => t + Number(s.total), 0),
-        outAmt:
-          year.charges.filter((c) => sameDate(c.spent_at)).reduce((t, c) => t + Number(c.amount), 0) +
-          year.salaries.filter((s) => same(s.paid_at)).reduce((t, s) => t + Number(s.amount), 0),
-      };
-    });
-  }, [year]);
+  if (open) {
+    return (
+      <>
+        <PageHeader title="Comptabilité" subtitle={SUBTITLE} />
+        <WeekDetail w={open} names={names} onBack={() => setOpenKey(null)} />
+      </>
+    );
+  }
 
-  // Grand livre : ventes regroupées par jour et origine, charges et salaires à la ligne
-  const ledger = useMemo(() => {
-    const entries: Entry[] = [];
-    const daily = new Map<string, number>();
-    sales.forEach((s) => {
-      const k = `${toInputDate(new Date(s.created_at))}|${s.source}`;
-      daily.set(k, (daily.get(k) ?? 0) + Number(s.total));
-    });
-    daily.forEach((v, k) => {
-      const [date, src] = k.split("|");
-      entries.push({ date, label: `Ventes ${SOURCES[src as SaleSource].toLowerCase()}`, kind: "Recette", inAmt: v, outAmt: 0 });
-    });
-    charges.forEach((c) => entries.push({ date: c.spent_at, label: c.label, kind: chargeLabel(c.category), inAmt: 0, outAmt: Number(c.amount) }));
-    salaries.forEach((s) => entries.push({ date: toInputDate(new Date(s.paid_at)), label: "Versement de salaire", kind: "Salaires", inAmt: 0, outAmt: Number(s.amount) }));
-    entries.sort((a, b) => a.date.localeCompare(b.date) || b.inAmt - a.inAmt);
-    let bal = 0;
-    return entries.map((e) => ({ ...e, balance: (bal += e.inAmt - e.outAmt) })).reverse();
-  }, [sales, charges, salaries]);
-
-  const maxOut = outBreakdown[0]?.[1] ?? 0;
-  const maxSource = Math.max(0, ...bySource.map((b) => b.value));
+  const current = weeks[0];
 
   return (
     <>
-      <PageHeader title="Comptabilité" subtitle="Toutes les entrées et sorties du club. Ventes annulées exclues." />
-      <div className="mb-10">
-        <PeriodPicker from={range.from} to={range.to} onChange={setRange} presets={["semaine", "mois", "mois_prec", "annee"]} />
-      </div>
+      <PageHeader title="Comptabilité" subtitle={SUBTITLE} />
 
-      {/* Plaques */}
-      <section className={cx("mb-14 grid gap-5 md:grid-cols-4 md:grid-rows-2 transition-opacity duration-500", loading && "opacity-60")}>
-        <Plate
-          finish={net >= 0 ? "gold" : "crimson"}
-          big
-          label="Résultat net"
-          value={money(net)}
-          foot={
-            <span>
-              Marge {margin.toFixed(1)} % · du {dateFr(range.from)} au {dateFr(range.to)}
-            </span>
-          }
-          className="md:col-span-2 md:row-span-2"
-        />
-        <Plate finish="steel" label="Entrées" value={money(totalIn)} foot={`${sales.length} vente${sales.length > 1 ? "s" : ""}`} className="md:col-span-2" />
-        <Plate finish="black" label="Charges" value={money(totalCharges)} foot={`${charges.length} ligne${charges.length > 1 ? "s" : ""}`} />
-        <Plate finish="black" label="Salaires" value={money(totalSalaries)} foot={`${salaries.length} versement${salaries.length > 1 ? "s" : ""}`} />
-      </section>
-
-      {/* Détail */}
-      <section className="mb-14 grid gap-10 lg:grid-cols-3">
+      <section className="mb-14 grid gap-10 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <div>
-          <h2 className="rule-title mb-6">Entrées</h2>
-          <ul className="space-y-4">
-            {bySource.map((b) => (
-              <li key={b.label}>
-                <div className="mb-1.5 flex justify-between text-sm">
-                  <span className="text-bone">{b.label}</span>
-                  <span className="tabular-nums text-gold-bright">{money(b.value)}</span>
-                </div>
-                <div className="h-1 overflow-hidden rounded-full bg-white/5">
-                  <div className="h-full rounded-full bg-gradient-to-r from-gold-deep to-gold-bright" style={{ width: `${maxSource ? (b.value / maxSource) * 100 : 0}%` }} />
-                </div>
-              </li>
-            ))}
-          </ul>
+          <h2 className="rule-title mb-6">Semaine en cours · {weekLabel(current)}</h2>
+          <Statement w={current} />
         </div>
         <div>
-          <h2 className="rule-title mb-6">Sorties</h2>
-          {!outBreakdown.length ? (
-            <p className="text-sm text-ash">Aucune sortie sur la période.</p>
-          ) : (
-            <ul className="space-y-4">
-              {outBreakdown.map(([k, v]) => (
-                <li key={k}>
-                  <div className="mb-1.5 flex justify-between text-sm">
-                    <span className="text-bone">{k}</span>
-                    <span className="tabular-nums text-crimson">−{money(v)}</span>
-                  </div>
-                  <div className="h-1 overflow-hidden rounded-full bg-white/5">
-                    <div className="h-full rounded-full bg-gradient-to-r from-crimson-deep to-crimson" style={{ width: `${maxOut ? (v / maxOut) * 100 : 0}%` }} />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <div>
-          <h2 className="rule-title mb-6">Trésorerie</h2>
-          <div className="space-y-3">
-            {treasury.map((t) => (
-              <div key={t.key} className="rounded-2xl border border-line bg-coal/60 p-4">
-                <div className="flex items-baseline justify-between">
-                  <span className="font-display text-[11px] tracking-[0.24em] text-gold uppercase">{t.label}</span>
-                  <span className={cx("font-display text-lg", t.net >= 0 ? "text-bone" : "text-crimson")}>{money(t.net)}</span>
-                </div>
-                <div className="mt-2 flex justify-between text-xs text-ash">
-                  <span>+ {money(t.inn)}</span>
-                  <span>− {money(t.out)}</span>
-                </div>
-              </div>
-            ))}
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+            <h2 className="rule-title mb-0 flex-1">12 dernières semaines</h2>
+            <div className="flex items-center gap-5 text-xs text-ash">
+              <span className="flex items-center gap-2"><span className="size-2.5 rounded-sm bg-gold" /> Chiffre d&apos;affaires</span>
+              <span className="flex items-center gap-2"><span className="size-2.5 rounded-sm bg-bone/80" /> Résultat net</span>
+            </div>
           </div>
-        </div>
-      </section>
-
-      <section className="mb-14">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-          <h2 className="rule-title mb-0 flex-1">12 derniers mois</h2>
-          <div className="flex items-center gap-5 text-xs text-ash">
-            <span className="flex items-center gap-2"><span className="size-2.5 rounded-sm bg-gold" /> Entrées</span>
-            <span className="flex items-center gap-2"><span className="size-2.5 rounded-sm bg-crimson" /> Sorties</span>
-            <span className="flex items-center gap-2"><span className="h-px w-4 border-t border-dashed border-bone" /> Résultat</span>
-          </div>
-        </div>
-        <div className="bezel">
-          <div className="bezel-core p-4 md:p-6">
-            <MonthlyChart data={monthly} />
+          <div className="bezel">
+            <div className="bezel-core p-4 md:p-6">
+              <WeeklyChart weeks={weeks} />
+            </div>
           </div>
         </div>
       </section>
 
       <section>
-        <h2 className="rule-title mb-6">Grand livre</h2>
-        {!ledger.length ? (
-          <Empty title="Aucune écriture">Aucune entrée ni sortie sur la période.</Empty>
-        ) : (
-          <div className="overflow-x-auto rounded-2xl border border-gold/20 bg-coal/50">
-            <table className="table-orbit min-w-[760px]">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Libellé</th>
-                  <th>Poste</th>
-                  <th className="text-right">Entrée</th>
-                  <th className="text-right">Sortie</th>
-                  <th className="text-right">Solde</th>
+        <h2 className="rule-title mb-6">Grand livre · archives</h2>
+        <div className="overflow-x-auto rounded-2xl border border-gold/20 bg-coal/50">
+          <table className="table-orbit min-w-[920px]">
+            <thead>
+              <tr>
+                <th>Semaine</th>
+                <th className="text-right">Chiffre d&apos;affaires</th>
+                <th className="text-right">Charges</th>
+                <th className="text-right">Salaires</th>
+                <th className="text-right">Primes</th>
+                <th className="text-right">{HOLDING.name}</th>
+                <th className="text-right">Résultat net</th>
+                <th className="w-8" />
+              </tr>
+            </thead>
+            <tbody>
+              {weeks.map((w) => (
+                <tr key={w.key} className="group cursor-pointer" onClick={() => setOpenKey(w.key)}>
+                  <td className="whitespace-nowrap">
+                    <span className="text-bone">{weekLabel(w)}</span>
+                    <span className="ml-2 text-xs text-ash">{fromInputDate(w.from).getFullYear()}</span>
+                    {w.current && (
+                      <span className="ml-3">
+                        <Badge tone="gold">En cours</Badge>
+                      </span>
+                    )}
+                  </td>
+                  <td className="text-right tabular-nums text-gold-bright">{money(w.revenue)}</td>
+                  <td className="text-right tabular-nums text-ash">{w.charges ? `− ${money(w.charges)}` : "—"}</td>
+                  <td className="text-right tabular-nums text-ash">{w.salaries ? `− ${money(w.salaries)}` : "—"}</td>
+                  <td className="text-right tabular-nums text-ash">{w.primes ? `− ${money(w.primes)}` : "—"}</td>
+                  <td className="text-right tabular-nums text-ash">{w.holding ? `− ${money(w.holding)}` : "—"}</td>
+                  <td className={cx("text-right font-display text-[13px]", w.net < 0 ? "text-crimson" : "text-bone")}>{money(w.net)}</td>
+                  <td>
+                    <CaretRight size={13} className="text-ash transition-transform duration-500 ease-orbit group-hover:translate-x-0.5 group-hover:text-gold" />
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {ledger.map((e, i) => (
-                  <tr key={i}>
-                    <td className="whitespace-nowrap text-ash">{dateFr(e.date)}</td>
-                    <td className="text-bone">{e.label}</td>
-                    <td className="text-ash">{e.kind}</td>
-                    <td className="text-right tabular-nums text-gold-bright">{e.inAmt ? money(e.inAmt) : ""}</td>
-                    <td className="text-right tabular-nums text-crimson">{e.outAmt ? `−${money(e.outAmt)}` : ""}</td>
-                    <td className={cx("text-right font-display text-[12px]", e.balance >= 0 ? "text-bone" : "text-crimson")}>{money(e.balance)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
     </>
   );

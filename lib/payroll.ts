@@ -51,6 +51,6 @@ export function weeksIn(from: string, to: string): number {
 export function payFor(sc: number, revenue: number, weeks = 1) {
   const b = bracketOf(sc);
   const salary = Math.round(weeklySalary(sc) * weeks);
-  const prime = Math.round((Number(revenue) || 0) * b.primePct) / 100;
+  const prime = Math.round(((Number(revenue) || 0) * b.primePct) / 100);
   return { bracket: b, salary, prime, total: salary + prime };
 }
