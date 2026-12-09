@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Minus, Plus, Trash, CheckCircle } from "@phosphor-icons/react";
 import { createSale, myStats } from "./actions";
 import { CATEGORIES } from "@/lib/catalog";
-import { addDays, money, startOfDay } from "@/lib/format";
+import { money, startOfDay } from "@/lib/format";
 import type { Category, Me, MemberCard, MemberTier, Partner, Product } from "@/lib/types";
 import { Button, Field, Panel, cx, useToast } from "@/components/ui";
 import { ProductMedia } from "@/components/product/ProductMedia";
@@ -44,9 +44,7 @@ export function CaisseClient({
   const [day, setDay] = useState({ count: 0, total: 0, weekRevenue: 0, weekSalary: 0 });
 
   const loadDay = async () => {
-    const today = startOfDay(new Date());
-    const monday = addDays(today, -((today.getDay() + 6) % 7));
-    const r = await myStats(today.toISOString(), monday.toISOString());
+    const r = await myStats(startOfDay(new Date()).toISOString());
     if (r.ok) setDay(r.data);
   };
   useEffect(() => {

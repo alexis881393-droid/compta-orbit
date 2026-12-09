@@ -4,14 +4,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { deleteSalary, paySalary, payrollData } from "./actions";
 import { dateFr, isoRange, money, num, periodRange } from "@/lib/format";
 import type { Grade, Profile, SalaryPayment } from "@/lib/types";
-import { BRACKETS, payFor, weeksIn, type Bracket } from "@/lib/payroll";
+import { BRACKETS, PRIME_LOCK_LABEL, computePayroll, type PayLine } from "@/lib/payroll";
 import { Badge, Bar, Button, Empty, Field, Modal, PageHeader, PeriodPicker, Stat, useToast } from "@/components/ui";
 
 type Row = {
   p: Profile & { grade: Grade | null };
   count: number;
   revenue: number;
-  bracket: Bracket;
+  line: PayLine;
+  bracket: PayLine["bracket"];
   prime: number;
   salary: number;
   due: number;
@@ -25,6 +26,7 @@ export function SalairesClient() {
   const [staff, setStaff] = useState<(Profile & { grade: Grade | null })[]>([]);
   const [sales, setSales] = useState<{ employee_id: string; total: number }[]>([]);
   const [payments, setPayments] = useState<SalaryPayment[]>([]);
+  const [chargesTotal, setChargesTotal] = useState(0);
   const [showInactive, setShowInactive] = useState(false);
   const [paying, setPaying] = useState<Row | null>(null);
   const [bonus, setBonus] = useState(0);
@@ -38,26 +40,34 @@ export function SalairesClient() {
     setStaff(res.data.staff);
     setSales(res.data.sales);
     setPayments(res.data.payments);
+    setChargesTotal(res.data.chargesTotal);
   }, [range, toast]);
   useEffect(() => {
     load();
   }, [load]);
 
-  const weeks = weeksIn(range.from, range.to);
+  const payroll = useMemo(() => {
+    const byEmp = new Map<string, number>();
+    let revenue = 0;
+    for (const s of sales) {
+      revenue += Number(s.total);
+      if (s.employee_id) byEmp.set(s.employee_id, (byEmp.get(s.employee_id) ?? 0) + Number(s.total));
+    }
+    return computePayroll({ staff, revenueByEmp: byEmp, revenue, charges: chargesTotal, from: range.from, to: range.to });
+  }, [staff, sales, chargesTotal, range]);
 
   const rows: Row[] = useMemo(() => {
-    return staff
-      .filter((p) => showInactive || p.active)
-      .map((p) => {
-        const mine = sales.filter((s) => s.employee_id === p.id);
-        const revenue = mine.reduce((t, s) => t + Number(s.total), 0);
-        const pay = payFor(p.social_score, revenue, weeks);
-        const due = pay.total;
-        const paid = payments.filter((x) => x.employee_id === p.id).reduce((t, x) => t + Number(x.amount), 0);
-        return { p, count: mine.length, revenue, bracket: pay.bracket, prime: pay.prime, salary: pay.salary, due, paid, remaining: Math.max(0, due - paid) };
-      })
-      .sort((a, b) => b.revenue - a.revenue);
-  }, [staff, sales, payments, showInactive, weeks]);
+    const byId = new Map(staff.map((p) => [p.id, p]));
+    return payroll.lines
+      .filter((l) => showInactive || l.active)
+      .map((l) => {
+        const p = byId.get(l.id)!;
+        const due = l.salary + l.prime;
+        const paid = payments.filter((x) => x.employee_id === l.id).reduce((t, x) => t + Number(x.amount), 0);
+        const count = sales.filter((s) => s.employee_id === l.id).length;
+        return { p, line: l, count, revenue: l.revenue, bracket: l.bracket, prime: l.prime, salary: l.salary, due, paid, remaining: Math.max(0, due - paid) };
+      });
+  }, [payroll, staff, sales, payments, showInactive]);
 
   const totalRevenue = rows.reduce((t, r) => t + r.revenue, 0);
   const totalDue = rows.reduce((t, r) => t + r.due, 0);
@@ -153,7 +163,15 @@ export function SalairesClient() {
                   </td>
                   <td className="text-right tabular-nums text-ash">{money(r.salary)}</td>
                   <td className="text-right tabular-nums text-ash">
-                    {money(r.prime)} <span className="text-[11px] text-gold/70">{num(r.bracket.primePct)} %</span>
+                    {r.line.primeLocked ? (
+                      <span className="text-xs text-crimson/80" title={PRIME_LOCK_LABEL[r.line.primeLocked]}>
+                        Bloquée · {r.line.primeLocked === "orbit" ? "Orbit négatif" : "chiffre < salaire"}
+                      </span>
+                    ) : (
+                      <>
+                        {money(r.prime)} <span className="text-[11px] text-gold/70">{num(r.bracket.primePct)} %</span>
+                      </>
+                    )}
                   </td>
                   <td className="text-right font-display text-[13px] text-bone">{money(r.due)}</td>
                   <td className="text-right">
@@ -197,7 +215,7 @@ export function SalairesClient() {
         </table>
       </div>
       <p className="mt-3 text-xs text-ash">
-        Le salaire suit la position du score dans son palier (bas du palier = minimum, haut = maximum). Sur une période plus longue qu&apos;une semaine, il est multiplié par le nombre de semaines.
+        Le salaire suit la position du score dans son palier (bas du palier = minimum, haut = maximum). Sur une période plus longue qu&apos;une semaine, il est multiplié par le nombre de semaines. La prime n&apos;est débloquée que si L&apos;Orbit est en positif sur la période (chiffre − charges − salaires) et que le chiffre de l&apos;employé dépasse son salaire.
       </p>
 
       {payments.length > 0 && (
@@ -252,7 +270,7 @@ export function SalairesClient() {
                 <span>Salaire · {num(paying.p.social_score)} SC</span>
                 <span className="text-right">{money(paying.salary)}</span>
                 <span>Prime {num(paying.bracket.primePct)} %</span>
-                <span className="text-right">{money(paying.prime)}</span>
+                <span className="text-right">{paying.line.primeLocked ? "Bloquée" : money(paying.prime)}</span>
                 <span>Déjà versé</span>
                 <span className="text-right">{money(paying.paid)}</span>
               </div>

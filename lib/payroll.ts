@@ -4,6 +4,8 @@
  * - Salaire : fourchette par palier, versée chaque semaine. Le montant exact
  *   suit la position du SC dans le palier (bas du palier = minimum, haut = maximum).
  * - Prime : % du chiffre d'affaires réalisé par l'employé sur la période.
+ *   Elle n'est débloquée que si L'Orbit est en positif (chiffre − charges − salaires > 0)
+ *   ET que le chiffre de l'employé dépasse son salaire.
  */
 export type Bracket = {
   /** SC minimum du palier (inclus). */
@@ -47,10 +49,64 @@ export function weeksIn(from: string, to: string): number {
   return Math.max(1, days) / 7;
 }
 
-/** Paie complète sur une période : salaire du palier + prime sur le chiffre. */
-export function payFor(sc: number, revenue: number, weeks = 1) {
-  const b = bracketOf(sc);
-  const salary = Math.round(weeklySalary(sc) * weeks);
-  const prime = Math.round(((Number(revenue) || 0) * b.primePct) / 100);
-  return { bracket: b, salary, prime, total: salary + prime };
+export type PayStaff = { id: string; full_name: string; social_score: number; active: boolean; hired_at: string };
+
+export type PayLine = {
+  id: string;
+  name: string;
+  active: boolean;
+  sc: number;
+  bracket: Bracket;
+  revenue: number;
+  salary: number;
+  prime: number;
+  /** Raison du blocage de la prime, sinon null. */
+  primeLocked: "orbit" | "chiffre" | null;
+};
+
+/**
+ * Paie de toute l'équipe sur une période, avec les conditions de déblocage des primes.
+ * Employés comptés : embauchés avant la fin de période, actifs ou ayant vendu.
+ */
+export function computePayroll(input: {
+  staff: PayStaff[];
+  revenueByEmp: Map<string, number>;
+  revenue: number;
+  charges: number;
+  from: string;
+  to: string;
+}) {
+  const weeks = weeksIn(input.from, input.to);
+  const base = input.staff
+    .filter((p) => p.hired_at <= input.to && (p.active || input.revenueByEmp.has(p.id)))
+    .map((p) => {
+      const revenue = input.revenueByEmp.get(p.id) ?? 0;
+      return { p, revenue, bracket: bracketOf(p.social_score), salary: Math.round(weeklySalary(p.social_score) * weeks) };
+    });
+  const salaries = base.reduce((t, l) => t + l.salary, 0);
+  const result = input.revenue - input.charges - salaries;
+  const orbitPositive = result > 0;
+  const lines: PayLine[] = base
+    .map(({ p, revenue, bracket, salary }) => {
+      const primeLocked = !orbitPositive ? "orbit" : revenue <= salary ? "chiffre" : null;
+      return {
+        id: p.id,
+        name: p.full_name,
+        active: p.active,
+        sc: p.social_score,
+        bracket,
+        revenue,
+        salary,
+        prime: primeLocked ? 0 : Math.round((revenue * bracket.primePct) / 100),
+        primeLocked,
+      } satisfies PayLine;
+    })
+    .sort((x, y) => y.revenue - x.revenue || x.name.localeCompare(y.name));
+  const primes = lines.reduce((t, l) => t + l.prime, 0);
+  return { lines, salaries, primes, result, orbitPositive };
 }
+
+export const PRIME_LOCK_LABEL = {
+  orbit: "Prime bloquée : L'Orbit n'est pas en positif",
+  chiffre: "Prime bloquée : chiffre inférieur au salaire",
+} as const;

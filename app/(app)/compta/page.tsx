@@ -7,5 +7,6 @@ export const metadata = { title: "Comptabilité" };
 export default async function ComptaPage() {
   await requireLevel(3);
   const res = await ledgerData();
-  return <ComptaClient initial={res.ok ? res.data : undefined} />;
+  if (!res.ok) return <ComptaClient closings={[]} error={res.error} />;
+  return <ComptaClient open={res.data.open} closings={res.data.closings} />;
 }

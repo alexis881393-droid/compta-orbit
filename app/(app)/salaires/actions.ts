@@ -8,17 +8,19 @@ import type { Grade, Profile, SalaryPayment } from "@/lib/types";
 export async function payrollData(range: { gteIso: string; lteIso: string; from: string; to: string }) {
   return withLevel(3, async () => {
     const sb = db();
-    const [profiles, sales, payments] = await Promise.all([
+    const [profiles, sales, payments, charges] = await Promise.all([
       sb.from("profiles").select("id, username, full_name, grade_id, active, hired_at, social_score, created_at, grade:grades(*)").order("full_name"),
       fetchAll<{ employee_id: string; total: number }>((a, b) =>
         sb.from("sales").select("employee_id, total").eq("voided", false).gte("created_at", range.gteIso).lte("created_at", range.lteIso).range(a, b),
       ),
       sb.from("salary_payments").select("*").lte("period_start", range.to).gte("period_end", range.from).order("paid_at", { ascending: false }),
+      fetchAll<{ amount: number }>((a, b) => sb.from("charges").select("amount").gte("spent_at", range.from).lte("spent_at", range.to).range(a, b)),
     ]);
     return {
       staff: must(profiles) as unknown as (Profile & { grade: Grade | null })[],
       sales,
       payments: must(payments) as SalaryPayment[],
+      chargesTotal: charges.reduce((t, c) => t + Number(c.amount), 0),
     };
   });
 }

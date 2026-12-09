@@ -1,34 +1,56 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { must, withLevel } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
 import { fetchAll } from "@/lib/fetch-all";
-import type { Charge, Sale, SaleSource } from "@/lib/types";
+import { openPeriodData, statement, type Closing } from "@/lib/ledger";
+import type { Charge, Sale } from "@/lib/types";
 
-export type SaleLite = { created_at: string; total: number; employee_id: string | null; source: SaleSource };
-export type StaffLite = { id: string; full_name: string; social_score: number; active: boolean; hired_at: string };
-
-/** Tout l'historique utile au calcul des semaines (ventes non annulées, charges, employés). */
+/** Période en cours (depuis la dernière clôture) + toutes les clôtures archivées. */
 export async function ledgerData() {
   return withLevel(3, async () => {
-    const sb = db();
-    const [sales, charges, staff] = await Promise.all([
-      fetchAll<SaleLite>((a, b) =>
-        sb.from("sales").select("created_at, total, employee_id, source").eq("voided", false).order("created_at").range(a, b),
-      ),
-      fetchAll<Charge>((a, b) => sb.from("charges").select("*").order("spent_at").range(a, b)),
-      sb.from("profiles").select("id, full_name, social_score, active, hired_at").order("full_name"),
+    const [open, closings] = await Promise.all([
+      openPeriodData(),
+      db().from("compta_closings").select("*").order("period_end", { ascending: false }),
     ]);
-    return { sales, charges, staff: must(staff) as StaffLite[] };
+    const now = new Date().toISOString();
+    return {
+      open: { start: open.start, end: now, ...statement(open.sales, open.charges, open.staff, now) },
+      closings: must(closings) as Closing[],
+    };
   });
 }
 
-/** Ventes détaillées d'une semaine (articles compris), annulées incluses pour mémoire. */
-export async function weekSales(gteIso: string, lteIso: string) {
+/** Ventes (avec articles) et charges d'une période, pour le détail d'une archive. */
+export async function periodDetail(startIso: string, endIso: string) {
   return withLevel(3, async () => {
     const sb = db();
-    return fetchAll<Sale>((a, b) =>
-      sb.from("sales").select("*, sale_items(*)").gte("created_at", gteIso).lte("created_at", lteIso).order("created_at", { ascending: false }).range(a, b),
-    );
+    const [sales, charges] = await Promise.all([
+      fetchAll<Sale>((a, b) =>
+        sb.from("sales").select("*, sale_items(*)").gt("created_at", startIso).lte("created_at", endIso).order("created_at", { ascending: false }).range(a, b),
+      ),
+      fetchAll<Charge>((a, b) => sb.from("charges").select("*").gt("created_at", startIso).lte("created_at", endIso).order("spent_at").range(a, b)),
+    ]);
+    return { sales, charges };
+  });
+}
+
+/** Clôture la période en cours : fige son bilan dans les archives et repart de zéro. */
+export async function closePeriod() {
+  return withLevel(3, async (me) => {
+    const open = await openPeriodData();
+    const end = new Date().toISOString();
+    const s = statement(open.sales, open.charges, open.staff, end);
+    const row = must(
+      await db()
+        .from("compta_closings")
+        .insert({ period_start: open.start, period_end: end, ...s, closed_by: me.id })
+        .select("*")
+        .single(),
+    ) as Closing;
+    revalidatePath("/compta");
+    revalidatePath("/caisse");
+    return row;
   });
 }
