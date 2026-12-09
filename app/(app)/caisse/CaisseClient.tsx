@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Minus, Plus, Trash, MagnifyingGlass, CheckCircle } from "@phosphor-icons/react";
-import { createSale, myDay } from "./actions";
+import { Minus, Plus, Trash, CheckCircle } from "@phosphor-icons/react";
+import { createSale, myStats } from "./actions";
 import { CATEGORIES } from "@/lib/catalog";
-import { money, startOfDay } from "@/lib/format";
+import { addDays, money, startOfDay } from "@/lib/format";
 import type { Category, Me, MemberCard, MemberTier, Partner, Product } from "@/lib/types";
 import { Button, Field, Panel, cx, useToast } from "@/components/ui";
 import { ProductMedia } from "@/components/product/ProductMedia";
@@ -30,17 +30,18 @@ export function CaisseClient({
   const router = useRouter();
   const toast = useToast();
   const [cat, setCat] = useState<Category | "all">("all");
-  const [q, setQ] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
   const [memberId, setMemberId] = useState("");
   const [partnerId, setPartnerId] = useState("");
   const [customer, setCustomer] = useState("");
   const [note, setNote] = useState("");
   const [pending, setPending] = useState(false);
-  const [day, setDay] = useState({ count: 0, total: 0 });
+  const [day, setDay] = useState({ count: 0, total: 0, weekRevenue: 0, weekSalary: 0 });
 
   const loadDay = async () => {
-    const r = await myDay(startOfDay(new Date()).toISOString());
+    const today = startOfDay(new Date());
+    const monday = addDays(today, -((today.getDay() + 6) % 7));
+    const r = await myStats(today.toISOString(), monday.toISOString());
     if (r.ok) setDay(r.data);
   };
   useEffect(() => {
@@ -54,16 +55,11 @@ export function CaisseClient({
 
   const visibleCats = useMemo(() => CATEGORIES.filter((c) => products.some((p) => p.category === c.key)), [products]);
   const filtered = useMemo(() => {
-    const s = q.trim().toLowerCase();
     const order = (c: string) => CATEGORIES.findIndex((x) => x.key === c);
     return products
-      .filter(
-        (p) =>
-          (cat === "all" || p.category === cat) &&
-          (!s || p.name.toLowerCase().includes(s) || (p.description ?? "").toLowerCase().includes(s)),
-      )
+      .filter((p) => cat === "all" || p.category === cat)
       .sort((a, b) => order(a.category) - order(b.category) || a.sort - b.sort || a.name.localeCompare(b.name));
-  }, [products, cat, q]);
+  }, [products, cat]);
 
   // Produits regroupés par type, dans l'ordre de la carte
   const groups = useMemo(
@@ -143,9 +139,14 @@ export function CaisseClient({
           <span className="h-3.5 w-px bg-line" />
           <span className="font-display text-[12px] tracking-wider text-gilded">{money(day.total)}</span>
         </div>
-        <div className="relative w-full sm:ml-auto sm:w-56">
-          <MagnifyingGlass size={15} weight="light" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ash" />
-          <input className="field !rounded-full !py-2 !pl-9" placeholder="Rechercher" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="flex items-center gap-4 rounded-full border border-gold/25 bg-coal/70 px-4 py-2 text-xs sm:ml-auto">
+          <span className="text-ash">
+            Mon chiffre semaine <span className="ml-1 font-display text-[12px] tracking-wider text-bone">{money(day.weekRevenue)}</span>
+          </span>
+          <span className="h-3.5 w-px bg-line" />
+          <span className="text-ash">
+            Mon salaire semaine <span className="ml-1 font-display text-[12px] tracking-wider text-gilded">{money(day.weekSalary)}</span>
+          </span>
         </div>
         <div className="flex w-full flex-wrap gap-1.5">
           {[{ key: "all" as const, label: "Toute la carte" }, ...visibleCats].map((c) => (
@@ -214,7 +215,7 @@ export function CaisseClient({
               </div>
             ))}
           </div>
-          {!filtered.length && <p className="text-sm text-ash">Aucun produit ne correspond à « {q} ».</p>}
+          {!filtered.length && <p className="text-sm text-ash">Aucun produit dans cette catégorie.</p>}
         </section>
 
         {/* Ticket */}

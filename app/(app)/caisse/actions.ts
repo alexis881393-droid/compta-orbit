@@ -4,12 +4,23 @@ import { must, withLevel } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
 import type { Payment } from "@/lib/types";
 
-export async function myDay(sinceIso: string) {
+/** Mes ventes du jour + mon chiffre et mon salaire de la semaine (même calcul que la page Salaires). */
+export async function myStats(dayIso: string, weekIso: string) {
   return withLevel(1, async (me) => {
     const rows = must(
-      await db().from("sales").select("total").eq("employee_id", me.id).eq("voided", false).gte("created_at", sinceIso),
-    ) as { total: number }[];
-    return { count: rows.length, total: rows.reduce((s, r) => s + Number(r.total), 0) };
+      await db().from("sales").select("total, created_at").eq("employee_id", me.id).eq("voided", false).gte("created_at", weekIso),
+    ) as { total: number; created_at: string }[];
+    const dayStart = new Date(dayIso).getTime();
+    const today = rows.filter((r) => new Date(r.created_at).getTime() >= dayStart);
+    const weekRevenue = rows.reduce((s, r) => s + Number(r.total), 0);
+    const pct = Number(me.grade?.commission_pct ?? 0);
+    const weekSalary = Number(me.grade?.base_salary ?? 0) + Math.round(weekRevenue * pct) / 100;
+    return {
+      count: today.length,
+      total: today.reduce((s, r) => s + Number(r.total), 0),
+      weekRevenue,
+      weekSalary,
+    };
   });
 }
 
