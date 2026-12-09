@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ledgerData, type SaleLite } from "./actions";
-import { PAYMENTS, SOURCES, chargeLabel } from "@/lib/catalog";
+import { SOURCES, chargeLabel } from "@/lib/catalog";
 import { dateFr, isoRange, money, periodRange, toInputDate } from "@/lib/format";
-import type { Charge, Payment, SaleSource, SalaryPayment } from "@/lib/types";
+import type { Charge, SaleSource, SalaryPayment } from "@/lib/types";
 import { Empty, PageHeader, PeriodPicker, cx, useToast } from "@/components/ui";
 
 type Entry = { date: string; label: string; kind: string; inAmt: number; outAmt: number };
@@ -141,11 +141,7 @@ export function ComptaClient() {
   }, [charges, totalSalaries]);
 
   // Trésorerie par moyen de paiement (salaires comptés en banque)
-  const treasury = (Object.keys(PAYMENTS) as Payment[]).map((k) => {
-    const inn = sales.filter((s) => s.payment_method === k).reduce((t, s) => t + Number(s.total), 0);
-    const out = charges.filter((c) => c.payment_method === k).reduce((t, c) => t + Number(c.amount), 0) + (k === "banque" ? totalSalaries : 0);
-    return { key: k, label: PAYMENTS[k], inn, out, net: inn - out };
-  });
+  const treasury = [{ key: "caisse", label: "Caisse", inn: totalIn, out: totalOut, net }];
 
   const monthly = useMemo(() => {
     const now = new Date();
@@ -272,7 +268,6 @@ export function ComptaClient() {
                 </div>
               </div>
             ))}
-            <p className="text-xs text-ash">Les salaires sont comptés en banque.</p>
           </div>
         </div>
       </section>

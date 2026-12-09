@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CaretLeft, CaretRight, Plus, Phone, UsersThree, Clock, Warning } from "@phosphor-icons/react";
 import { deleteReservation, listReservations, saveReservation, setReservationStatus, settleReservation } from "./actions";
-import { categoryLabel, PAYMENTS, RESA_STATUS } from "@/lib/catalog";
+import { categoryLabel, RESA_STATUS } from "@/lib/catalog";
 import { addDays, dateFr, fromInputDate, money, timeFr, toInputDate } from "@/lib/format";
-import type { Me, Payment, Product, Reservation, ResaStatus } from "@/lib/types";
+import type { Me, Product, Reservation, ResaStatus } from "@/lib/types";
 import { Badge, Button, Empty, Field, Modal, PageHeader, Panel, Segmented, cx, useToast } from "@/components/ui";
 import { ProductMedia } from "@/components/product/ProductMedia";
 
@@ -54,7 +54,6 @@ export function ReservationsClient({ me, spaces, staff }: { me: Me; spaces: Prod
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [payFor, setPayFor] = useState<Reservation | null>(null);
-  const [payMethod, setPayMethod] = useState<Payment>("especes");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -163,7 +162,7 @@ export function ReservationsClient({ me, spaces, staff }: { me: Me; spaces: Prod
 
   async function settle() {
     if (!payFor) return;
-    const r = await settleReservation(payFor.id, payMethod);
+    const r = await settleReservation(payFor.id, "especes");
     if (!r.ok) return toast(r.error, "err");
     toast(`Réservation encaissée · ${money(payFor.price)}`);
     setPayFor(null);
@@ -306,7 +305,7 @@ export function ReservationsClient({ me, spaces, staff }: { me: Me; spaces: Prod
                           <Button size="sm" variant="outline" onClick={() => setStatus(r, "terminee")}>Terminer</Button>
                         )}
                         {!r.sale_id && r.status !== "annulee" && (
-                          <Button size="sm" onClick={() => { setPayMethod("especes"); setPayFor(r); }}>Encaisser</Button>
+                          <Button size="sm" onClick={() => setPayFor(r)}>Encaisser</Button>
                         )}
                         <Button size="sm" variant="ghost" onClick={() => edit(r)}>Modifier</Button>
                         {r.status !== "annulee" && !r.sale_id && (
@@ -435,12 +434,6 @@ export function ReservationsClient({ me, spaces, staff }: { me: Me; spaces: Prod
               </div>
               <p className="font-display text-2xl text-gilded">{money(payFor.price)}</p>
             </div>
-            <Segmented<Payment>
-              value={payMethod}
-              onChange={setPayMethod}
-              options={(Object.keys(PAYMENTS) as Payment[]).map((k) => ({ value: k, label: PAYMENTS[k] }))}
-              className="w-full [&>button]:flex-1"
-            />
             {Number(payFor.price) <= 0 && <p className="text-sm text-crimson">Indiquez d&apos;abord le prix du devis (Modifier).</p>}
             <div className="flex justify-end gap-3">
               <Button variant="ghost" onClick={() => setPayFor(null)}>Fermer</Button>

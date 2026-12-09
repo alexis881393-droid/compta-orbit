@@ -3,9 +3,9 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { CaretDown, DownloadSimple, Prohibit } from "@phosphor-icons/react";
 import { listSales, voidSale } from "./actions";
-import { PAYMENTS, SOURCES } from "@/lib/catalog";
+import { SOURCES } from "@/lib/catalog";
 import { dateFr, isoRange, money, num, periodRange, timeFr } from "@/lib/format";
-import type { Me, Payment, Sale, SaleSource } from "@/lib/types";
+import type { Me, Sale, SaleSource } from "@/lib/types";
 import { Badge, Button, Empty, Field, Modal, PageHeader, PeriodPicker, Stat, cx, useToast } from "@/components/ui";
 
 const toMin = (hhmm: string) => {
@@ -29,7 +29,6 @@ export function VentesClient({
   const [hTo, setHTo] = useState("");
   const [employee, setEmployee] = useState(isManager ? "" : me.id);
   const [source, setSource] = useState<SaleSource | "">("");
-  const [payment, setPayment] = useState<Payment | "">("");
   const [showVoided, setShowVoided] = useState(false);
   const [rows, setRows] = useState<Sale[]>([]);
   const [loading, setLoading] = useState(true);
@@ -42,11 +41,11 @@ export function VentesClient({
   const load = useCallback(async () => {
     setLoading(true);
     const r = isoRange(range.from, range.to);
-    const res = await listSales({ gteIso: r.gte, lteIso: r.lte, employee, source, payment });
+    const res = await listSales({ gteIso: r.gte, lteIso: r.lte, employee, source, payment: "" });
     if (res.ok) setRows(res.data);
     else toast(res.error, "err");
     setLoading(false);
-  }, [range, employee, source, payment, toast]);
+  }, [range, employee, source, toast]);
   useEffect(() => {
     load();
   }, [load]);
@@ -81,14 +80,13 @@ export function VentesClient({
   }
 
   function exportCsv() {
-    const head = ["Numéro", "Date", "Heure", "Employé", "Source", "Paiement", "Client", "Articles", "Sous-total", "Remise", "Total", "Annulée"];
+    const head = ["Numéro", "Date", "Heure", "Employé", "Source", "Client", "Articles", "Sous-total", "Remise", "Total", "Annulée"];
     const lines = filtered.map((s) => [
       s.number,
       new Date(s.created_at).toLocaleDateString("fr-FR"),
       timeFr(s.created_at),
       names[s.employee_id ?? ""] ?? "",
       SOURCES[s.source],
-      PAYMENTS[s.payment_method],
       s.customer_name ?? "",
       (s.sale_items ?? []).map((i) => `${num(i.qty)}× ${i.name}`).join(" | "),
       s.subtotal,
@@ -147,14 +145,6 @@ export function VentesClient({
               ))}
             </select>
           </Field>
-          <Field label="Paiement">
-            <select className="field !py-2" value={payment} onChange={(e) => setPayment(e.target.value as Payment | "")}>
-              <option value="">Tous</option>
-              {(Object.keys(PAYMENTS) as Payment[]).map((k) => (
-                <option key={k} value={k}>{PAYMENTS[k]}</option>
-              ))}
-            </select>
-          </Field>
           <label className="flex items-end gap-2 pb-2.5 text-sm text-ash">
             <input type="checkbox" className="size-4 accent-[#d9c07f]" checked={showVoided} onChange={(e) => setShowVoided(e.target.checked)} />
             Afficher les annulées
@@ -185,7 +175,6 @@ export function VentesClient({
                 <th>Employé</th>
                 <th>Origine</th>
                 <th>Client</th>
-                <th>Paiement</th>
                 <th className="text-right">Total</th>
                 {isManager && <th className="w-10" />}
               </tr>
@@ -210,7 +199,6 @@ export function VentesClient({
                       {s.customer_name ?? "—"}
                       {s.partner_id && <span className="ml-2 text-xs text-gold/80">via {partners[s.partner_id]}</span>}
                     </td>
-                    <td className="text-ash">{PAYMENTS[s.payment_method]}</td>
                     <td className={cx("text-right font-display text-[13px]", s.voided ? "text-ash line-through" : "text-gold-bright")}>{money(s.total)}</td>
                     {isManager && (
                       <td onClick={(e) => e.stopPropagation()}>

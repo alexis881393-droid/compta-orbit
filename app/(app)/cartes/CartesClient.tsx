@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, MagnifyingGlass, Diamond } from "@phosphor-icons/react";
 import { createCard, listCards, renewCard, setCardStatus } from "./actions";
-import { PAYMENTS } from "@/lib/catalog";
 import { dateFr, money, num, toInputDate } from "@/lib/format";
 import type { Me, MemberCard, MemberTier, Payment, TierKey } from "@/lib/types";
 import { Badge, Button, Empty, Field, Modal, PageHeader, Segmented, cx, useToast } from "@/components/ui";
@@ -21,7 +20,6 @@ export function CartesClient({ me, tiers, staff }: { me: Me; tiers: MemberTier[]
   const [statusFilter, setStatusFilter] = useState<"valides" | "expirees" | "toutes">("valides");
   const [form, setForm] = useState<{ holder: string; phone: string; tier: TierKey; score: number; note: string; payment: Payment } | null>(null);
   const [renew, setRenew] = useState<MemberCard | null>(null);
-  const [renewPay, setRenewPay] = useState<Payment>("especes");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -67,7 +65,7 @@ export function CartesClient({ me, tiers, staff }: { me: Me; tiers: MemberTier[]
   async function doRenew() {
     if (!renew) return;
     setBusy(true);
-    const r = await renewCard(renew.id, renewPay);
+    const r = await renewCard(renew.id, "especes");
     setBusy(false);
     if (!r.ok) return toast(r.error, "err");
     toast(`Carte renouvelée · ${money(tierOf(renew.tier).price)} encaissés`);
@@ -191,7 +189,7 @@ export function CartesClient({ me, tiers, staff }: { me: Me; tiers: MemberTier[]
                     <td className="text-ash">{staff[c.employee_id ?? ""] ?? "—"}</td>
                     <td>
                       <div className="flex justify-end gap-2">
-                        <Button size="sm" variant="outline" onClick={() => { setRenewPay("especes"); setRenew(c); }}>
+                        <Button size="sm" variant="outline" onClick={() => setRenew(c)}>
                           Renouveler
                         </Button>
                         <Button size="sm" variant="ghost" onClick={() => toggleSuspend(c)}>
@@ -246,15 +244,6 @@ export function CartesClient({ me, tiers, staff }: { me: Me; tiers: MemberTier[]
               <Field label="Note">
                 <input className="field" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
               </Field>
-              <div>
-                <span className="label">Paiement du 1er mois</span>
-                <Segmented<Payment>
-                  value={form.payment}
-                  onChange={(payment) => setForm({ ...form, payment })}
-                  options={(Object.keys(PAYMENTS) as Payment[]).map((k) => ({ value: k, label: PAYMENTS[k] }))}
-                  className="w-full [&>button]:flex-1"
-                />
-              </div>
               {blackLocked && <p className="text-sm text-crimson">La carte Black ne se demande pas : elle est attribuée par la Direction.</p>}
               {scoreTooLow && !blackLocked && <p className="text-sm text-crimson">Score social insuffisant : {num(formTier.min_score)} SC minimum.</p>}
               {full && <p className="text-sm text-crimson">Plus aucune place disponible en {formTier.label}.</p>}
@@ -282,12 +271,6 @@ export function CartesClient({ me, tiers, staff }: { me: Me; tiers: MemberTier[]
               </div>
               <p className="font-display text-2xl text-gilded">{money(tierOf(renew.tier).price)}</p>
             </div>
-            <Segmented<Payment>
-              value={renewPay}
-              onChange={setRenewPay}
-              options={(Object.keys(PAYMENTS) as Payment[]).map((k) => ({ value: k, label: PAYMENTS[k] }))}
-              className="w-full [&>button]:flex-1"
-            />
             <div className="flex justify-end gap-3">
               <Button variant="ghost" onClick={() => setRenew(null)}>Fermer</Button>
               <Button onClick={doRenew} disabled={busy}>Encaisser et prolonger d&apos;un mois</Button>

@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Trash } from "@phosphor-icons/react";
 import { addCharge, deleteCharge, listCharges } from "./actions";
-import { CHARGE_CATEGORIES, PAYMENTS, chargeLabel } from "@/lib/catalog";
+import { CHARGE_CATEGORIES, chargeLabel } from "@/lib/catalog";
 import { dateFr, money, periodRange, toInputDate } from "@/lib/format";
 import type { Charge, ChargeCategory, Me, Partner, Payment } from "@/lib/types";
-import { Bar, Button, Empty, Field, PageHeader, Panel, PeriodPicker, Segmented, Stat, useToast } from "@/components/ui";
+import { Bar, Button, Empty, Field, PageHeader, Panel, PeriodPicker, Stat, useToast } from "@/components/ui";
 
 const blank = () => ({
   label: "",
@@ -15,7 +15,7 @@ const blank = () => ({
   spent_at: toInputDate(new Date()),
   supplier: "",
   partner_id: "",
-  payment_method: "banque" as Payment,
+  payment_method: "especes" as Payment,
   note: "",
 });
 
@@ -111,15 +111,6 @@ export function ChargesClient({ me, partners, staff }: { me: Me; partners: Partn
                   ))}
                 </select>
               </Field>
-              <div className="col-span-2">
-                <span className="label">Payé en</span>
-                <Segmented<Payment>
-                  value={form.payment_method}
-                  onChange={(payment_method) => setForm({ ...form, payment_method })}
-                  options={(Object.keys(PAYMENTS) as Payment[]).map((k) => ({ value: k, label: PAYMENTS[k] }))}
-                  className="w-full [&>button]:flex-1"
-                />
-              </div>
               <Field label="Note" className="col-span-2">
                 <input className="field" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
               </Field>
