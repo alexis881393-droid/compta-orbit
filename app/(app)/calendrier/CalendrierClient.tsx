@@ -1,5 +1,6 @@
 "use client";
 
+import { can } from "@/lib/permissions";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { CaretLeft, CaretRight, Plus, UsersThree, Clock, PencilSimple, Trash, CheckCircle, Question, XCircle } from "@phosphor-icons/react";
@@ -38,7 +39,7 @@ const dayLabel = (ymd: string) => fromInputDate(ymd).toLocaleDateString("fr-FR",
 
 export function CalendrierClient({ me, staff }: { me: Me; staff: Record<string, string> }) {
   const toast = useToast();
-  const canEdit = me.level >= 2;
+  const canEdit = can(me, "calendrier_gerer");
   const today = toInputDate(new Date());
   const [month, setMonth] = useState(() => {
     const d = new Date();

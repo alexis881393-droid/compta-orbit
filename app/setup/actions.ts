@@ -34,5 +34,5 @@ export async function createFirstDirector(_: string | null, form: FormData): Pro
   if (error) return error.message;
 
   await setSession(data.id);
-  redirect("/caisse");
+  redirect("/");
 }

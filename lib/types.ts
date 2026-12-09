@@ -7,6 +7,7 @@ export type Grade = {
   commission_pct: number;
   base_salary: number;
   is_admin?: boolean;
+  permissions?: string[];
   sort: number;
 };
 
@@ -28,8 +29,11 @@ export type Me = {
   username: string;
   full_name: string;
   grade: Grade | null;
+  /** 1 si le compte est actif et a un grade, sinon 0. */
   level: number;
   isAdmin: boolean;
+  /** Droits du grade (voir lib/permissions.ts). Un admin a tous les droits. */
+  perms: string[];
 };
 
 export type Pricing = "unit" | "minute" | "devis";

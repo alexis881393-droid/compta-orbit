@@ -1,11 +1,11 @@
-import { requireLevel } from "@/lib/auth";
+import { requirePerm } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
 import { VentesClient } from "./VentesClient";
 
 export const metadata = { title: "Ventes" };
 
 export default async function VentesPage() {
-  const me = await requireLevel(1);
+  const me = await requirePerm("ventes");
   const supabase = db();
   const [{ data: staff }, { data: partners }] = await Promise.all([
     supabase.from("profiles").select("id, full_name, active").order("full_name"),

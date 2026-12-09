@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { must, withLevel } from "@/lib/auth";
+import { must, withPerm } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
 import { fetchAll } from "@/lib/fetch-all";
 import { openPeriodData, statement, type Closing } from "@/lib/ledger";
@@ -9,7 +9,7 @@ import type { Charge, Sale } from "@/lib/types";
 
 /** Période en cours (depuis la dernière clôture) + toutes les clôtures archivées. */
 export async function ledgerData() {
-  return withLevel(3, async () => {
+  return withPerm("compta", async () => {
     const [open, closings] = await Promise.all([
       openPeriodData(),
       db().from("compta_closings").select("*").order("period_end", { ascending: false }),
@@ -24,7 +24,7 @@ export async function ledgerData() {
 
 /** Ventes (avec articles) et charges d'une période, pour le détail d'une archive. */
 export async function periodDetail(startIso: string, endIso: string) {
-  return withLevel(3, async () => {
+  return withPerm("compta", async () => {
     const sb = db();
     const [sales, charges] = await Promise.all([
       fetchAll<Sale>((a, b) =>
@@ -38,7 +38,7 @@ export async function periodDetail(startIso: string, endIso: string) {
 
 /** Clôture la période en cours : fige son bilan dans les archives et repart de zéro. */
 export async function closePeriod() {
-  return withLevel(3, async (me) => {
+  return withPerm("compta", async (me) => {
     const open = await openPeriodData();
     const end = new Date().toISOString();
     const s = statement(open.sales, open.charges, open.staff, end);

@@ -1,4 +1,4 @@
-import { requireLevel } from "@/lib/auth";
+import { requirePerm } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
 import type { Grade, Profile } from "@/lib/types";
 import { EquipeClient } from "./EquipeClient";
@@ -6,7 +6,7 @@ import { EquipeClient } from "./EquipeClient";
 export const metadata = { title: "Équipe" };
 
 export default async function EquipePage() {
-  const me = await requireLevel(3);
+  const me = await requirePerm("equipe");
   const supabase = db();
   const monthStart = new Date();
   monthStart.setDate(1);

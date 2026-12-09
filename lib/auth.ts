@@ -5,6 +5,7 @@ import { db } from "@/lib/supabase/admin";
 import { readSession } from "@/lib/session";
 import { errMsg } from "@/lib/format";
 import type { Grade, Me } from "@/lib/types";
+import { can, homePath, type Perm } from "@/lib/permissions";
 
 export const getMe = cache(async (): Promise<Me | null> => {
   const id = await readSession();
@@ -21,27 +22,29 @@ export const getMe = cache(async (): Promise<Me | null> => {
     username: data.username,
     full_name: data.full_name,
     grade,
-    level: data.active ? (grade?.level ?? 0) : 0,
+    level: data.active && grade ? 1 : 0,
     isAdmin: !!data.active && !!grade?.is_admin,
+    perms: grade?.permissions ?? [],
   };
 });
 
-/** Pour les pages : redirige si pas connecté ou niveau insuffisant. */
-export async function requireLevel(min: number) {
+/** Pour les pages : redirige si pas connecté ou si le grade n'a pas le droit demandé. */
+export async function requirePerm(perm: Perm) {
   const me = await getMe();
   if (!me) redirect("/auth/signout");
-  if (me.level < min) redirect(me.level >= 1 ? "/caisse" : "/auth/signout?inactif=1");
+  if (me.level < 1) redirect("/auth/signout?inactif=1");
+  if (!can(me, perm)) redirect(homePath(me) ?? "/auth/signout?inactif=1");
   return me;
 }
 
 export type R<T> = { ok: true; data: T } | { ok: false; error: string };
 
-/** Pour les Server Actions : vérifie la session et le niveau, renvoie { ok, data } ou { ok: false, error }. */
-export async function withLevel<T>(min: number, fn: (me: Me) => Promise<T>): Promise<R<T>> {
+/** Pour les Server Actions : vérifie la session et le droit, renvoie { ok, data } ou { ok: false, error }. */
+export async function withPerm<T>(perm: Perm, fn: (me: Me) => Promise<T>): Promise<R<T>> {
   try {
     const me = await getMe();
     if (!me || me.level < 1) return { ok: false, error: "Session expirée : reconnectez-vous." };
-    if (me.level < min) return { ok: false, error: "Accès refusé pour votre grade." };
+    if (!can(me, perm)) return { ok: false, error: "Votre grade n'a pas accès à cette action." };
     return { ok: true, data: await fn(me) };
   } catch (e) {
     return { ok: false, error: errMsg(e) };

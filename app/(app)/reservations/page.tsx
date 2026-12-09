@@ -1,4 +1,4 @@
-import { requireLevel } from "@/lib/auth";
+import { requirePerm } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
 import { RESERVABLE } from "@/lib/catalog";
 import type { Product } from "@/lib/types";
@@ -7,7 +7,7 @@ import { ReservationsClient } from "./ReservationsClient";
 export const metadata = { title: "Réservations" };
 
 export default async function ReservationsPage() {
-  const me = await requireLevel(1);
+  const me = await requirePerm("reservations");
   const supabase = db();
   const [products, staff] = await Promise.all([
     supabase.from("products").select("*").in("category", RESERVABLE).eq("active", true).order("category").order("sort"),

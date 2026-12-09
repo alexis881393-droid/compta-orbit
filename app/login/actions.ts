@@ -19,5 +19,5 @@ export async function login(_: string | null, form: FormData): Promise<string | 
   if (!data.active || !data.grade_id) return "Ce compte est désactivé ou n'a pas de grade. Contactez la Direction.";
 
   await setSession(data.id);
-  redirect("/caisse");
+  redirect("/");
 }

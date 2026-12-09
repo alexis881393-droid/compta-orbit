@@ -1,5 +1,6 @@
 "use client";
 
+import { can } from "@/lib/permissions";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { CaretDown, DownloadSimple, Prohibit } from "@phosphor-icons/react";
 import { listSales, voidSale } from "./actions";
@@ -23,7 +24,8 @@ export function VentesClient({
   partners: Record<string, string>;
 }) {
   const toast = useToast();
-  const isManager = me.level >= 2;
+  const isManager = can(me, "ventes_toutes");
+  const canVoid = can(me, "ventes_annuler");
   const [range, setRange] = useState(periodRange("jour"));
   const [hFrom, setHFrom] = useState("");
   const [hTo, setHTo] = useState("");
@@ -176,7 +178,7 @@ export function VentesClient({
                 <th>Origine</th>
                 <th>Client</th>
                 <th className="text-right">Total</th>
-                {isManager && <th className="w-10" />}
+                {canVoid && <th className="w-10" />}
               </tr>
             </thead>
             <tbody>
@@ -200,7 +202,7 @@ export function VentesClient({
                       {s.partner_id && <span className="ml-2 text-xs text-gold/80">via {partners[s.partner_id]}</span>}
                     </td>
                     <td className={cx("text-right font-display text-[13px]", s.voided ? "text-ash line-through" : "text-gold-bright")}>{money(s.total)}</td>
-                    {isManager && (
+                    {canVoid && (
                       <td onClick={(e) => e.stopPropagation()}>
                         {!s.voided && (
                           <button type="button" title="Annuler la vente" aria-label={`Annuler la vente ${s.number}`} className="rounded-full p-1.5 text-ash transition-colors hover:text-crimson" onClick={() => setVoiding(s)}>
@@ -213,7 +215,7 @@ export function VentesClient({
                   {open === s.id && (
                     <tr className="!bg-ink/60">
                       <td />
-                      <td colSpan={isManager ? 8 : 7} className="!py-4">
+                      <td colSpan={canVoid ? 8 : 7} className="!py-4">
                         <ul className="space-y-1.5">
                           {(s.sale_items ?? []).map((i) => (
                             <li key={i.id} className="flex items-center justify-between gap-4 text-sm">

@@ -3,7 +3,9 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Key } from "@phosphor-icons/react";
-import { LEVELS } from "@/lib/catalog";
+import { PERMISSIONS } from "@/lib/permissions";
+
+const pageCount = (perms: string[] | undefined) => PERMISSIONS.filter((p) => p.group === "pages" && (perms ?? []).includes(p.key)).length;
 import { dateFr, money, num } from "@/lib/format";
 import type { Grade, Profile } from "@/lib/types";
 import { bracketOf, weeklySalary } from "@/lib/payroll";
@@ -95,7 +97,7 @@ export function EquipeClient({
 
       <div className="mb-12 grid gap-4 sm:grid-cols-3">
         <Stat label="Employés actifs" value={active.length} accent="gold" />
-        <Stat label="Managers et direction" value={active.filter((p) => (gradeOf(p.grade_id)?.level ?? 0) >= 2).length} />
+        <Stat label="Grades" value={grades.length} />
         <Stat label="CA de l'équipe ce mois" value={money(Object.values(revenue).reduce((a, b) => a + b, 0))} />
       </div>
 
@@ -140,8 +142,10 @@ export function EquipeClient({
                     <td>
                       {g?.is_admin ? (
                         <Badge tone="crimson">Admin</Badge>
+                      ) : g ? (
+                        <Badge tone="ash">{pageCount(g.permissions)} page{pageCount(g.permissions) > 1 ? "s" : ""}</Badge>
                       ) : (
-                        <Badge tone={g?.level === 3 ? "gold" : g?.level === 2 ? "silver" : "ash"}>{LEVELS[g?.level ?? 0] ?? "Aucun"}</Badge>
+                        <Badge tone="crimson">Aucun</Badge>
                       )}
                     </td>
                     <td className="text-right">
@@ -186,7 +190,7 @@ export function EquipeClient({
               <span className="text-xs text-ash">{profiles.filter((p) => p.grade_id === g.id && p.active).length}</span>
             </div>
             <p className="mt-2 text-xs text-ash">
-              {g.is_admin ? "Admin · sans salaire ni prime" : LEVELS[g.level]}
+              {g.is_admin ? "Tous les droits · sans salaire ni prime" : `${pageCount(g.permissions)} page${pageCount(g.permissions) > 1 ? "s" : ""} accessible${pageCount(g.permissions) > 1 ? "s" : ""}`}
             </p>
           </div>
         ))}
@@ -215,7 +219,7 @@ export function EquipeClient({
                 {!assignable.length && <option value="">Créez d&apos;abord un grade dans Réglages</option>}
                 {assignable.map((g) => (
                   <option key={g.id} value={g.id}>
-                    {g.name} · {g.is_admin ? "Admin" : LEVELS[g.level]}
+                    {g.name}
                   </option>
                 ))}
               </select>
@@ -244,7 +248,7 @@ export function EquipeClient({
                 <option value="">Aucun (pas d&apos;accès)</option>
                 {assignable.map((g) => (
                   <option key={g.id} value={g.id}>
-                    {g.name} · {g.is_admin ? "Admin" : LEVELS[g.level]}
+                    {g.name}
                   </option>
                 ))}
               </select>

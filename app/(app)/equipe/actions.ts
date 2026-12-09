@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { must, withLevel, type R } from "@/lib/auth";
+import { must, withPerm, type R } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
 import { hashPassword } from "@/lib/session";
 
@@ -27,7 +27,7 @@ export async function createEmployee(input: {
   password: string;
   social_score: number;
 }): Promise<R<null>> {
-  return withLevel(3, async (me) => {
+  return withPerm("equipe", async (me) => {
     if (!me.isAdmin && (await gradeIsAdmin(input.grade_id))) throw new Error(ADMIN_ONLY);
     const username = input.username.trim().toLowerCase();
     if (!USERNAME.test(username)) throw new Error("Pseudo : lettres minuscules, chiffres, point ou tiret.");
@@ -49,7 +49,7 @@ export async function updateEmployee(input: {
   active: boolean;
   social_score: number;
 }): Promise<R<null>> {
-  return withLevel(3, async (me) => {
+  return withPerm("equipe", async (me) => {
     if (input.id === me.id && !input.active) throw new Error("Vous ne pouvez pas désactiver votre propre compte.");
     if (!me.isAdmin && ((await profileIsAdmin(input.id)) || (await gradeIsAdmin(input.grade_id)))) throw new Error(ADMIN_ONLY);
     must(
@@ -64,7 +64,7 @@ export async function updateEmployee(input: {
 }
 
 export async function resetPassword(id: string, password: string): Promise<R<null>> {
-  return withLevel(3, async (me) => {
+  return withPerm("equipe", async (me) => {
     if (!me.isAdmin && (await profileIsAdmin(id))) throw new Error("Seul un admin peut changer le mot de passe d'un admin.");
     if (!password) throw new Error("Mot de passe requis.");
     must(await db().from("profiles").update({ password_hash: hashPassword(password) }).eq("id", id));

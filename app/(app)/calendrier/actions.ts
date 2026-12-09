@@ -1,7 +1,7 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { must, withLevel } from "@/lib/auth";
+import { must, withPerm } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
 
 const BUCKET = "flyers";
@@ -35,7 +35,7 @@ const publicUrl = (path: string | null) => (path ? db().storage.from(BUCKET).get
 
 /** Réservations (bornes ISO) + soirées (bornes date) d'une grille de calendrier. */
 export async function calendarData(r: { gteIso: string; ltIso: string; from: string; to: string }) {
-  return withLevel(1, async () => {
+  return withPerm("calendrier", async () => {
     const sb = db();
     const [resas, events] = await Promise.all([
       sb
@@ -72,7 +72,7 @@ async function ensureBucket() {
 
 /** Création / modification d'une soirée. FormData : id?, title, description, event_date, start_time, image (File)?, remove_image? */
 export async function saveEvent(form: FormData) {
-  return withLevel(2, async (me) => {
+  return withPerm("calendrier_gerer", async (me) => {
     const id = String(form.get("id") ?? "") || null;
     const title = String(form.get("title") ?? "").trim();
     const event_date = String(form.get("event_date") ?? "");
@@ -113,7 +113,7 @@ export async function saveEvent(form: FormData) {
 }
 
 export async function deleteEvent(id: string) {
-  return withLevel(2, async () => {
+  return withPerm("calendrier_gerer", async () => {
     const sb = db();
     const row = must(await sb.from("events").select("image_path").eq("id", id).single()) as { image_path: string | null };
     must(await sb.from("events").delete().eq("id", id));
@@ -124,7 +124,7 @@ export async function deleteEvent(id: string) {
 
 /** Présence de l'employé connecté. status null = retirer sa réponse. */
 export async function setPresence(eventId: string, status: Presence | null) {
-  return withLevel(1, async (me) => {
+  return withPerm("calendrier", async (me) => {
     const sb = db();
     if (status === null) {
       must(await sb.from("event_attendance").delete().eq("event_id", eventId).eq("employee_id", me.id));

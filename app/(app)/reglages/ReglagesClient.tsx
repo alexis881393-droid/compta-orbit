@@ -4,12 +4,13 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash } from "@phosphor-icons/react";
 import { deleteGrade as deleteGradeAction, deleteProduct as deleteProductAction, patchProduct, saveGrade as saveGradeAction, saveProduct as saveProductAction, saveTier as saveTierAction } from "./actions";
-import { CATEGORIES, LEVELS, categoryLabel } from "@/lib/catalog";
+import { CATEGORIES, categoryLabel } from "@/lib/catalog";
 import { money, num } from "@/lib/format";
 import type { Category, Grade, MemberTier, Pricing, Product } from "@/lib/types";
-import { Badge, Button, Field, Modal, PageHeader, Panel, Segmented, cx, useToast } from "@/components/ui";
+import { Badge, Button, Field, Modal, PageHeader, Segmented, cx, useToast } from "@/components/ui";
 import { ProductMedia } from "@/components/product/ProductMedia";
 import { MemberCardVisual } from "@/components/product/MemberCardVisual";
+import { GradeMatrix } from "./GradeMatrix";
 
 type Tab = "carte" | "grades" | "cartes";
 
@@ -213,27 +214,14 @@ export function ReglagesClient({ products, grades, tiers }: { products: Product[
               Ajouter un grade
             </Button>
           </div>
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {grades.map((g) => (
-              <Panel key={g.id}>
-                <div className="flex items-start justify-between">
-                  <p className="font-display text-[14px] tracking-[0.16em] text-gold-bright uppercase">{g.name}</p>
-                  <Badge tone={g.is_admin ? "crimson" : g.level === 3 ? "gold" : g.level === 2 ? "silver" : "ash"}>{g.is_admin ? "Admin" : LEVELS[g.level]}</Badge>
-                </div>
-                {g.is_admin && <p className="mt-3 text-xs text-ash">Tous les accès. Pas de salaire ni de prime. Seul un admin peut l&apos;attribuer ou le retirer.</p>}
-                <div className="mt-4 flex justify-end">
-                  <Button size="sm" variant="ghost" onClick={() => setGrade({ ...g })}>Modifier</Button>
-                </div>
-              </Panel>
-            ))}
-          </div>
-          <div className="mt-10 rounded-2xl border border-line bg-coal/50 p-5 text-sm text-ash">
-            <p className="mb-2 text-bone">Accès par niveau</p>
-            <p><span className="text-gold">Employé</span> : caisse, réservations, cartes membres, ses propres ventes.</p>
-            <p><span className="text-gold">Manager</span> : + toutes les ventes, annulations, partenaires, charges.</p>
-            <p><span className="text-gold">Direction</span> : + salaires, comptabilité, équipe, réglages.</p>
-            <p><span className="text-crimson">Admin</span> : comme Direction, sans salaire ni prime. Seul un admin peut donner ou retirer ce grade.</p>
-          </div>
+          {!grades.length ? (
+            <p className="text-sm text-ash">Aucun grade.</p>
+          ) : (
+            <GradeMatrix grades={grades} onEdit={(g) => setGrade({ ...g })} />
+          )}
+          <p className="mt-4 text-xs text-ash">
+            Cochez ce que chaque grade peut voir et faire : chaque case est enregistrée tout de suite. Le grade <span className="text-crimson">Admin</span> a toujours tous les droits, n&apos;a ni salaire ni prime, et seul un admin peut le donner ou le retirer. Cliquez sur le nom d&apos;un grade pour le renommer ou le supprimer.
+          </p>
         </>
       )}
 
@@ -323,13 +311,6 @@ export function ReglagesClient({ products, grades, tiers }: { products: Product[
           <form onSubmit={saveGrade} className="grid gap-4 sm:grid-cols-2">
             <Field label="Nom" className="sm:col-span-2">
               <input className="field" required value={grade.name} onChange={(e) => setGrade({ ...grade, name: e.target.value })} />
-            </Field>
-            <Field label="Niveau d'accès" className="sm:col-span-2">
-              <select className="field" disabled={!!grade.is_admin} value={grade.level} onChange={(e) => setGrade({ ...grade, level: Number(e.target.value) })}>
-                {[1, 2, 3].map((l) => (
-                  <option key={l} value={l}>{LEVELS[l]}</option>
-                ))}
-              </select>
             </Field>
             <Field label="Ordre (hiérarchie)">
               <input type="number" className="field" value={grade.sort} onChange={(e) => setGrade({ ...grade, sort: Number(e.target.value) || 0 })} />

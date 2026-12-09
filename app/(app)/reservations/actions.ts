@@ -1,13 +1,13 @@
 "use server";
 
-import { must, withLevel } from "@/lib/auth";
+import { must, withPerm } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
 import type { Payment, Reservation, ResaStatus } from "@/lib/types";
 
 const STATUSES: ResaStatus[] = ["en_attente", "confirmee", "arrivee", "terminee", "annulee"];
 
 export async function listReservations(gteIso: string, ltIso: string) {
-  return withLevel(1, async () =>
+  return withPerm("reservations", async () =>
     must(await db().from("reservations").select("*").gte("starts_at", gteIso).lt("starts_at", ltIso).order("starts_at")) as Reservation[],
   );
 }
@@ -27,7 +27,7 @@ export async function saveReservation(
     note: string | null;
   },
 ) {
-  return withLevel(1, async (me) => {
+  return withPerm("reservations", async (me) => {
     if (!STATUSES.includes(payload.status)) throw new Error("Statut invalide");
     const sb = db();
     if (id) must(await sb.from("reservations").update(payload).eq("id", id));
@@ -37,7 +37,7 @@ export async function saveReservation(
 }
 
 export async function setReservationStatus(id: string, status: ResaStatus) {
-  return withLevel(1, async () => {
+  return withPerm("reservations", async () => {
     if (!STATUSES.includes(status)) throw new Error("Statut invalide");
     must(await db().from("reservations").update({ status }).eq("id", id));
     return null;
@@ -45,11 +45,11 @@ export async function setReservationStatus(id: string, status: ResaStatus) {
 }
 
 export async function settleReservation(id: string, payment: Payment) {
-  return withLevel(1, async (me) => must(await db().rpc("settle_reservation", { p_employee: me.id, p_id: id, p_payment: payment })) as string);
+  return withPerm("reservations", async (me) => must(await db().rpc("settle_reservation", { p_employee: me.id, p_id: id, p_payment: payment })) as string);
 }
 
 export async function deleteReservation(id: string) {
-  return withLevel(2, async () => {
+  return withPerm("reservations_supprimer", async () => {
     must(await db().from("reservations").delete().eq("id", id));
     return null;
   });

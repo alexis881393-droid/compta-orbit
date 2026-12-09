@@ -1,4 +1,4 @@
-import { requireLevel } from "@/lib/auth";
+import { requirePerm } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
 import { RESERVABLE } from "@/lib/catalog";
 import type { MemberCard, MemberTier, Partner, Product } from "@/lib/types";
@@ -7,7 +7,7 @@ import { CaisseClient } from "./CaisseClient";
 export const metadata = { title: "Caisse" };
 
 export default async function CaissePage() {
-  const me = await requireLevel(1);
+  const me = await requirePerm("caisse");
   const supabase = db();
   const today = new Date().toISOString().slice(0, 10);
   const [products, cards, tiers, partners] = await Promise.all([

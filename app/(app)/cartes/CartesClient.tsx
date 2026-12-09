@@ -1,5 +1,6 @@
 "use client";
 
+import { can } from "@/lib/permissions";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, MagnifyingGlass, Diamond } from "@phosphor-icons/react";
 import { createCard, listCards, renewCard, setCardStatus } from "./actions";
@@ -46,8 +47,8 @@ export function CartesClient({ me, tiers, staff }: { me: Me; tiers: MemberTier[]
   }, [cards, q, tierFilter, statusFilter]);
 
   const formTier = form ? tierOf(form.tier) : null;
-  const scoreTooLow = !!form && !!formTier && form.score < formTier.min_score && me.level < 3;
-  const blackLocked = form?.tier === "black" && me.level < 3;
+  const scoreTooLow = !!form && !!formTier && form.score < formTier.min_score && !can(me, "cartes_direction");
+  const blackLocked = form?.tier === "black" && !can(me, "cartes_direction");
   const full = !!formTier && formTier.places !== null && usedBy(formTier.tier) >= formTier.places;
 
   async function create(e: React.FormEvent) {

@@ -10,7 +10,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const { inactif } = await searchParams;
   if (await needsSetup()) redirect("/setup");
   const me = await getMe();
-  if (me && me.level >= 1) redirect("/caisse");
+  if (me && me.level >= 1) redirect("/");
   return (
     <main className="relative grid min-h-[100dvh] place-items-center overflow-hidden px-4 py-10">
       <div
@@ -27,7 +27,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div className="my-9 h-px bg-gradient-to-r from-transparent via-gold/40 to-transparent" />
         {inactif && (
           <p className="mb-5 rounded-xl border border-crimson/40 bg-crimson/10 px-4 py-3 text-sm text-bone">
-            Ce compte est désactivé ou n&apos;a pas de grade. Contactez la Direction.
+            Ce compte est désactivé, n&apos;a pas de grade, ou son grade n&apos;a accès à aucune page. Contactez la Direction.
           </p>
         )}
         <LoginForm />

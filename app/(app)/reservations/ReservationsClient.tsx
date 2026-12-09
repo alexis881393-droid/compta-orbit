@@ -1,5 +1,6 @@
 "use client";
 
+import { can } from "@/lib/permissions";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CaretLeft, CaretRight, Plus, Phone, UsersThree, Clock, Warning } from "@phosphor-icons/react";
 import { deleteReservation, listReservations, saveReservation, setReservationStatus, settleReservation } from "./actions";
@@ -281,7 +282,7 @@ export function ReservationsClient({ me, spaces, staff }: { me: Me; spaces: Prod
                         {r.status !== "annulee" && !r.sale_id && (
                           <Button size="sm" variant="ghost" onClick={() => setStatus(r, "annulee")}>Annuler</Button>
                         )}
-                        {me.level >= 2 && !r.sale_id && (
+                        {can(me, "reservations_supprimer") && !r.sale_id && (
                           <Button size="sm" variant="ghost" className="hover:!text-crimson" onClick={() => remove(r)}>Supprimer</Button>
                         )}
                       </div>

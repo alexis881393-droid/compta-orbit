@@ -18,7 +18,7 @@ import {
   SignOut,
 } from "@phosphor-icons/react";
 import { NAV } from "@/lib/nav";
-import { LEVELS } from "@/lib/catalog";
+import { can, homePath } from "@/lib/permissions";
 import type { Me } from "@/lib/types";
 import { OrbitMark, Wordmark } from "@/components/Logo";
 import { ToastProvider, cx } from "@/components/ui";
@@ -43,13 +43,13 @@ const GROUPS = [
   { key: "direction", label: "Direction" },
 ] as const;
 
-function NavList({ level, onNavigate, stagger }: { level: number; onNavigate?: () => void; stagger?: boolean }) {
+function NavList({ me, onNavigate, stagger }: { me: Me; onNavigate?: () => void; stagger?: boolean }) {
   const pathname = usePathname();
   let i = 0;
   return (
     <nav className="flex flex-col gap-7">
       {GROUPS.map((g) => {
-        const items = NAV.filter((n) => n.group === g.key && n.level <= level);
+        const items = NAV.filter((n) => n.group === g.key && can(me, n.perm));
         if (!items.length) return null;
         return (
           <div key={g.key}>
@@ -96,7 +96,7 @@ function UserCard({ me }: { me: Me }) {
         <div className="min-w-0">
           <p className="truncate text-sm text-bone">{me.full_name}</p>
           <p className="truncate text-[11px] text-ash">
-            {me.grade?.name ?? "Sans grade"} · {LEVELS[me.level] ?? "—"}
+            {me.grade?.name ?? "Sans grade"}
           </p>
         </div>
         <form action="/auth/signout" method="post" className="ml-auto">
@@ -122,7 +122,7 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
       <div className="relative z-[2] min-h-[100dvh] lg:pl-[272px]">
         {/* Rail desktop */}
         <aside className="fixed inset-y-0 left-0 z-30 hidden w-[272px] flex-col border-r border-line/70 bg-coal/90 px-4 pb-4 pt-7 lg:flex">
-          <Link href="/caisse" className="mb-10 flex items-center gap-3 px-2">
+          <Link href={homePath(me) ?? "/caisse"} className="mb-10 flex items-center gap-3 px-2">
             <OrbitMark size={38} spin />
             <div className="leading-none">
               <Wordmark className="text-[17px]" />
@@ -130,7 +130,7 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
             </div>
           </Link>
           <div className="-mx-1 flex-1 overflow-y-auto px-1">
-            <NavList level={me.level} />
+            <NavList me={me} />
           </div>
           <UserCard me={me} />
         </aside>
@@ -138,7 +138,7 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
         {/* Barre mobile flottante */}
         <div className="sticky top-0 z-30 px-3 pt-3 lg:hidden">
           <div className="flex items-center justify-between rounded-full border border-line bg-coal/85 py-2 pl-3 pr-2 backdrop-blur-xl">
-            <Link href="/caisse" className="flex items-center gap-2.5">
+            <Link href={homePath(me) ?? "/caisse"} className="flex items-center gap-2.5">
               <OrbitMark size={28} />
               <Wordmark className="text-[13px]" />
             </Link>
@@ -157,7 +157,7 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
         {open && (
           <div className="fixed inset-0 z-20 flex flex-col overflow-y-auto bg-ink/90 px-5 pb-6 pt-24 backdrop-blur-2xl lg:hidden">
             <div className="flex-1">
-              <NavList level={me.level} stagger onNavigate={() => setOpen(false)} />
+              <NavList me={me} stagger onNavigate={() => setOpen(false)} />
             </div>
             <div className="mt-8">
               <UserCard me={me} />

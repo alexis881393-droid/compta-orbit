@@ -1,6 +1,6 @@
 "use server";
 
-import { must, withLevel } from "@/lib/auth";
+import { must, withPerm } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
 import { fetchAll } from "@/lib/fetch-all";
 import type { Partner } from "@/lib/types";
@@ -8,7 +8,7 @@ import type { Partner } from "@/lib/types";
 export type PartnerAgg = { sales: number; revenue: number; discount: number; charges: number };
 
 export async function partnersOverview(range: { gteIso: string; lteIso: string; from: string; to: string }) {
-  return withLevel(2, async () => {
+  return withPerm("partenaires", async () => {
     const sb = db();
     const [partners, sales, charges] = await Promise.all([
       sb.from("partners").select("*").order("active", { ascending: false }).order("name"),
@@ -33,7 +33,7 @@ export async function partnersOverview(range: { gteIso: string; lteIso: string; 
 }
 
 export async function savePartner(id: string | undefined, p: Omit<Partner, "id" | "created_at">) {
-  return withLevel(2, async () => {
+  return withPerm("partenaires", async () => {
     const clean = {
       name: p.name.trim(),
       kind: p.kind,

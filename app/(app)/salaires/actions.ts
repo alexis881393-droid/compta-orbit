@@ -1,6 +1,6 @@
 "use server";
 
-import { must, withLevel } from "@/lib/auth";
+import { must, withPerm } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
 import { openPeriodData, statement, type Closing } from "@/lib/ledger";
 import { toInputDate } from "@/lib/format";
@@ -10,7 +10,7 @@ export type PeriodRef = { id: string; period_start: string; period_end: string }
 
 /** Liste des semaines clôturées (la plus récente d'abord). */
 export async function listClosings() {
-  return withLevel(3, async () => {
+  return withPerm("salaires", async () => {
     return must(
       await db().from("compta_closings").select("id, period_start, period_end").order("period_end", { ascending: false }),
     ) as PeriodRef[];
@@ -22,7 +22,7 @@ export async function listClosings() {
  * ou une semaine clôturée (bilan figé au moment de la clôture).
  */
 export async function payrollData(closingId: string | null) {
-  return withLevel(3, async () => {
+  return withPerm("salaires", async () => {
     const sb = db();
     if (!closingId) {
       const open = await openPeriodData();
@@ -57,7 +57,7 @@ export async function paySalary(p: {
   amount: number;
   note: string | null;
 }) {
-  return withLevel(3, async (me) => {
+  return withPerm("salaires", async (me) => {
     if (p.amount < 0) throw new Error("Montant invalide");
     const c = must(await db().from("compta_closings").select("period_start, period_end").eq("id", p.closing_id).single()) as {
       period_start: string;
@@ -75,7 +75,7 @@ export async function paySalary(p: {
 }
 
 export async function deleteSalary(id: string) {
-  return withLevel(3, async () => {
+  return withPerm("salaires", async () => {
     must(await db().from("salary_payments").delete().eq("id", id));
     return null;
   });

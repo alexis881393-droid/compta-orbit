@@ -1,6 +1,6 @@
 "use server";
 
-import { must, withLevel } from "@/lib/auth";
+import { must, withPerm } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
 import type { Payment } from "@/lib/types";
 import { openPeriodData, statement } from "@/lib/ledger";
@@ -10,7 +10,7 @@ import { openPeriodData, statement } from "@/lib/ledger";
  * (salaire du palier SC + prime si elle est débloquée).
  */
 export async function myStats(dayIso: string) {
-  return withLevel(1, async (me) => {
+  return withPerm("caisse", async (me) => {
     const open = await openPeriodData();
     const now = new Date().toISOString();
     const s = statement(open.sales, open.charges, open.staff, now);
@@ -36,7 +36,7 @@ export async function createSale(input: {
   customer: string | null;
   note: string | null;
 }) {
-  return withLevel(1, async (me) =>
+  return withPerm("caisse", async (me) =>
     must(
       await db().rpc("create_sale", {
         p_employee: me.id,

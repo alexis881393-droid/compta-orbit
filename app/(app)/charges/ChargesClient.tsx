@@ -1,5 +1,6 @@
 "use client";
 
+import { can } from "@/lib/permissions";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Trash } from "@phosphor-icons/react";
 import { addCharge, deleteCharge, listCharges } from "./actions";
@@ -182,7 +183,7 @@ export function ChargesClient({ me, partners, staff }: { me: Me; partners: Partn
                       <td className="text-ash">{staff[c.employee_id ?? ""] ?? "—"}</td>
                       <td className="text-right font-display text-[13px] text-crimson">−{money(c.amount)}</td>
                       <td>
-                        {(me.level >= 3 || c.employee_id === me.id) && (
+                        {(can(me, "charges_toutes") || c.employee_id === me.id) && (
                           <button type="button" className="rounded-full p-1.5 text-ash transition-colors hover:text-crimson" onClick={() => remove(c)} aria-label={`Supprimer ${c.label}`}>
                             <Trash size={15} weight="light" />
                           </button>
