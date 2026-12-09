@@ -9,13 +9,6 @@ import type { Grade, Profile } from "@/lib/types";
 import { Badge, Button, Empty, Field, Modal, PageHeader, Stat, useToast } from "@/components/ui";
 import { createEmployee, resetPassword, updateEmployee } from "./actions";
 
-function randomPassword() {
-  const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
-  const a = new Uint32Array(10);
-  crypto.getRandomValues(a);
-  return Array.from(a, (n) => chars[n % chars.length]).join("");
-}
-
 export function EquipeClient({
   meId,
   profiles,
@@ -85,7 +78,7 @@ export function EquipeClient({
         subtitle="Comptes employés, grades et accès. Chaque employé se connecte avec son pseudo et son mot de passe. Aucun email."
         actions={
           <Button
-            onClick={() => setCreating({ username: "", full_name: "", grade_id: grades[0]?.id ?? "", password: randomPassword() })}
+            onClick={() => setCreating({ username: "", full_name: "", grade_id: grades[0]?.id ?? "", password: "" })}
             icon={<Plus size={14} />}
           >
             Ajouter un employé
@@ -147,7 +140,7 @@ export function EquipeClient({
                         <Button size="sm" variant="ghost" onClick={() => setEditing({ ...p })}>
                           Modifier
                         </Button>
-                        <Button size="sm" variant="ghost" onClick={() => setPwdFor({ p, password: randomPassword() })} title="Nouveau mot de passe">
+                        <Button size="sm" variant="ghost" onClick={() => setPwdFor({ p, password: "" })} title="Nouveau mot de passe">
                           <Key size={14} weight="light" />
                         </Button>
                       </div>
@@ -202,8 +195,8 @@ export function EquipeClient({
                 ))}
               </select>
             </Field>
-            <Field label="Mot de passe" hint="8 caractères minimum">
-              <input className="field font-display text-xs" required minLength={8} value={creating.password} onChange={(e) => setCreating({ ...creating, password: e.target.value })} />
+            <Field label="Mot de passe" hint="Ce que vous voulez">
+              <input className="field font-display text-xs" required value={creating.password} onChange={(e) => setCreating({ ...creating, password: e.target.value })} />
             </Field>
             <div className="flex justify-end gap-3 sm:col-span-2">
               <Button type="button" variant="ghost" onClick={() => setCreating(null)}>Fermer</Button>
@@ -250,7 +243,7 @@ export function EquipeClient({
           <form onSubmit={submitPwd} className="space-y-5">
             <p className="text-sm text-ash">Pour {pwdFor.p.full_name}. L&apos;ancien mot de passe ne fonctionnera plus.</p>
             <Field label="Mot de passe">
-              <input className="field font-display text-xs" minLength={8} required value={pwdFor.password} onChange={(e) => setPwdFor({ ...pwdFor, password: e.target.value })} />
+              <input className="field font-display text-xs" required value={pwdFor.password} onChange={(e) => setPwdFor({ ...pwdFor, password: e.target.value })} />
             </Field>
             <div className="flex justify-end gap-3">
               <Button type="button" variant="ghost" onClick={() => setPwdFor(null)}>Fermer</Button>

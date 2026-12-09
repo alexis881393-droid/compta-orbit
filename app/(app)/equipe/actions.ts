@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getMe } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { usernameToEmail } from "@/lib/env";
+import { toAuthPassword, usernameToEmail } from "@/lib/env";
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -26,13 +26,13 @@ export async function createEmployee(input: {
     await assertDirection();
     const username = input.username.trim().toLowerCase();
     if (!USERNAME.test(username)) return { ok: false, error: "Pseudo : 3 à 32 caractères, lettres minuscules, chiffres, point, tiret." };
-    if (input.password.length < 8) return { ok: false, error: "Le mot de passe doit faire au moins 8 caractères." };
+    if (!input.password) return { ok: false, error: "Mot de passe requis." };
     if (!input.full_name.trim()) return { ok: false, error: "Nom RP requis." };
 
     const admin = createAdminClient();
     const { error } = await admin.auth.admin.createUser({
       email: usernameToEmail(username),
-      password: input.password,
+      password: toAuthPassword(input.password),
       email_confirm: true,
       user_metadata: { username, full_name: input.full_name.trim() },
       app_metadata: { grade_id: input.grade_id },
@@ -77,8 +77,8 @@ export async function updateEmployee(input: {
 export async function resetPassword(id: string, password: string): Promise<Result> {
   try {
     await assertDirection();
-    if (password.length < 8) return { ok: false, error: "Le mot de passe doit faire au moins 8 caractères." };
-    const { error } = await createAdminClient().auth.admin.updateUserById(id, { password });
+    if (!password) return { ok: false, error: "Mot de passe requis." };
+    const { error } = await createAdminClient().auth.admin.updateUserById(id, { password: toAuthPassword(password) });
     if (error) return { ok: false, error: error.message };
     return { ok: true };
   } catch (e) {

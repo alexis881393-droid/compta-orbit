@@ -12,3 +12,12 @@ export function usernameToEmail(username: string) {
   const u = username.trim().toLowerCase();
   return u.includes("@") ? u : `${u}@${LOGIN_DOMAIN}`;
 }
+
+/**
+ * Supabase impose 6 caractères minimum : on préfixe le mot de passe choisi
+ * pour accepter n'importe quel mot de passe (1 caractère minimum).
+ * À utiliser partout où un mot de passe part vers Supabase.
+ */
+export function toAuthPassword(password: string) {
+  return `orbit::${password}`;
+}

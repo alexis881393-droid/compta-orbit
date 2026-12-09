@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { usernameToEmail } from "@/lib/env";
+import { toAuthPassword, usernameToEmail } from "@/lib/env";
 
 export function LoginForm() {
   const router = useRouter();
@@ -18,7 +18,7 @@ export function LoginForm() {
     setError(null);
     const { error } = await createClient().auth.signInWithPassword({
       email: usernameToEmail(username),
-      password,
+      password: toAuthPassword(password),
     });
     if (error) {
       setError("Pseudo ou mot de passe incorrect.");

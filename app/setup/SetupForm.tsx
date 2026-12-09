@@ -17,7 +17,7 @@ export function SetupForm() {
       </div>
       <div>
         <label htmlFor="password" className="label">Mot de passe</label>
-        <input id="password" name="password" type="password" className="field" required minLength={8} autoComplete="new-password" />
+        <input id="password" name="password" type="password" className="field" required autoComplete="new-password" />
       </div>
       {error && <p className="text-sm text-crimson" role="alert">{error}</p>}
       <button
