@@ -180,7 +180,7 @@ export function EquipeClient({
               <input
                 className="field"
                 required
-                pattern="[a-z0-9._\-]{3,32}"
+                pattern="[a-z0-9._\-]{2,32}"
                 value={creating.username}
                 onChange={(e) => setCreating({ ...creating, username: e.target.value.toLowerCase().replace(/\s/g, "") })}
                 placeholder="ex. jdoe"

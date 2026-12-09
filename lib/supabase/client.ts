@@ -1,9 +1,2 @@
-import { createBrowserClient } from "@supabase/ssr";
-import { SUPABASE_PUBLIC_KEY, SUPABASE_URL } from "@/lib/env";
-
-let client: ReturnType<typeof createBrowserClient> | undefined;
-
-export function createClient() {
-  client ??= createBrowserClient(SUPABASE_URL, SUPABASE_PUBLIC_KEY);
-  return client;
-}
+// Plus utilisé : tout l'accès base passe par lib/supabase/admin.ts côté serveur. Fichier supprimable.
+export {};

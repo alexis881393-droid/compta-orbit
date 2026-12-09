@@ -1,12 +1,12 @@
 import { requireLevel } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/supabase/admin";
 import { VentesClient } from "./VentesClient";
 
 export const metadata = { title: "Ventes" };
 
 export default async function VentesPage() {
   const me = await requireLevel(1);
-  const supabase = await createClient();
+  const supabase = db();
   const [{ data: staff }, { data: partners }] = await Promise.all([
     supabase.from("profiles").select("id, full_name, active").order("full_name"),
     supabase.from("partners").select("id, name"),

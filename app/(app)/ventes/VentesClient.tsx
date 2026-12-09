@@ -2,10 +2,9 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { CaretDown, DownloadSimple, Prohibit } from "@phosphor-icons/react";
-import { createClient } from "@/lib/supabase/client";
+import { listSales, voidSale } from "./actions";
 import { PAYMENTS, SOURCES } from "@/lib/catalog";
-import { dateFr, errMsg, isoRange, money, num, periodRange, timeFr } from "@/lib/format";
-import { fetchAll } from "@/lib/fetch-all";
+import { dateFr, isoRange, money, num, periodRange, timeFr } from "@/lib/format";
 import type { Me, Payment, Sale, SaleSource } from "@/lib/types";
 import { Badge, Button, Empty, Field, Modal, PageHeader, PeriodPicker, Stat, cx, useToast } from "@/components/ui";
 
@@ -42,20 +41,10 @@ export function VentesClient({
 
   const load = useCallback(async () => {
     setLoading(true);
-    const sb = createClient();
     const r = isoRange(range.from, range.to);
-    try {
-      const data = await fetchAll<Sale>((a, b) => {
-        let q = sb.from("sales").select("*, sale_items(*)").gte("created_at", r.gte).lte("created_at", r.lte).order("created_at", { ascending: false });
-        if (employee) q = q.eq("employee_id", employee);
-        if (source) q = q.eq("source", source);
-        if (payment) q = q.eq("payment_method", payment);
-        return q.range(a, b);
-      });
-      setRows(data);
-    } catch (e) {
-      toast(errMsg(e), "err");
-    }
+    const res = await listSales({ gteIso: r.gte, lteIso: r.lte, employee, source, payment });
+    if (res.ok) setRows(res.data);
+    else toast(res.error, "err");
     setLoading(false);
   }, [range, employee, source, payment, toast]);
   useEffect(() => {
@@ -83,8 +72,8 @@ export function VentesClient({
 
   async function confirmVoid() {
     if (!voiding) return;
-    const { error } = await createClient().rpc("void_sale", { p_id: voiding.id, p_reason: reason });
-    if (error) return toast(errMsg(error), "err");
+    const res = await voidSale(voiding.id, reason);
+    if (!res.ok) return toast(res.error, "err");
     toast(`Vente n°${voiding.number} annulée`);
     setVoiding(null);
     setReason("");

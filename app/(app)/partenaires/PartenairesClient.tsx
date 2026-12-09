@@ -2,14 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Plus, Phone, User } from "@phosphor-icons/react";
-import { createClient } from "@/lib/supabase/client";
-import { errMsg, isoRange, money, num, periodRange } from "@/lib/format";
-import { fetchAll } from "@/lib/fetch-all";
+import { partnersOverview, savePartner, type PartnerAgg } from "./actions";
+import { isoRange, money, num, periodRange } from "@/lib/format";
 import type { Partner } from "@/lib/types";
 import { Badge, Button, Empty, Field, Modal, PageHeader, Panel, PeriodPicker, Stat, useToast } from "@/components/ui";
 
 type Draft = Omit<Partner, "id" | "created_at"> & { id?: string };
-type Agg = { sales: number; revenue: number; discount: number; charges: number };
+type Agg = PartnerAgg;
 
 const blank: Draft = { name: "", kind: "Partenaire", contact_name: "", phone: "", discount_pct: 0, commission_pct: 0, notes: "", active: true };
 
@@ -22,32 +21,11 @@ export function PartenairesClient() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const sb = createClient();
     const r = isoRange(range.from, range.to);
-    try {
-      const [{ data: p }, sales, charges] = await Promise.all([
-        sb.from("partners").select("*").order("active", { ascending: false }).order("name"),
-        fetchAll<{ partner_id: string; total: number; discount: number }>((a, b) =>
-          sb.from("sales").select("partner_id, total, discount").not("partner_id", "is", null).eq("voided", false).gte("created_at", r.gte).lte("created_at", r.lte).range(a, b),
-        ),
-        fetchAll<{ partner_id: string; amount: number }>((a, b) =>
-          sb.from("charges").select("partner_id, amount").not("partner_id", "is", null).gte("spent_at", range.from).lte("spent_at", range.to).range(a, b),
-        ),
-      ]);
-      const m: Record<string, Agg> = {};
-      const get = (id: string) => (m[id] ??= { sales: 0, revenue: 0, discount: 0, charges: 0 });
-      sales.forEach((s) => {
-        const a = get(s.partner_id);
-        a.sales++;
-        a.revenue += Number(s.total);
-        a.discount += Number(s.discount);
-      });
-      charges.forEach((c) => (get(c.partner_id).charges += Number(c.amount)));
-      setPartners((p ?? []) as Partner[]);
-      setAgg(m);
-    } catch (e) {
-      toast(errMsg(e), "err");
-    }
+    const res = await partnersOverview({ gteIso: r.gte, lteIso: r.lte, from: range.from, to: range.to });
+    if (!res.ok) return toast(res.error, "err");
+    setPartners(res.data.partners);
+    setAgg(res.data.agg);
   }, [range, toast]);
   useEffect(() => {
     load();
@@ -58,11 +36,9 @@ export function PartenairesClient() {
     if (!draft) return;
     setBusy(true);
     const { id, ...payload } = draft;
-    const clean = { ...payload, contact_name: payload.contact_name || null, phone: payload.phone || null, notes: payload.notes || null };
-    const sb = createClient();
-    const { error } = id ? await sb.from("partners").update(clean).eq("id", id) : await sb.from("partners").insert(clean);
+    const res = await savePartner(id, payload);
     setBusy(false);
-    if (error) return toast(errMsg(error), "err");
+    if (!res.ok) return toast(res.error, "err");
     toast(id ? "Partenaire modifié" : "Partenaire ajouté");
     setDraft(null);
     load();

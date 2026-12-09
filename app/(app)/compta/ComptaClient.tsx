@@ -1,14 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { ledgerData, type SaleLite } from "./actions";
 import { PAYMENTS, SOURCES, chargeLabel } from "@/lib/catalog";
-import { dateFr, errMsg, isoRange, money, periodRange, toInputDate } from "@/lib/format";
-import { fetchAll } from "@/lib/fetch-all";
+import { dateFr, isoRange, money, periodRange, toInputDate } from "@/lib/format";
 import type { Charge, Payment, SaleSource, SalaryPayment } from "@/lib/types";
 import { Empty, PageHeader, PeriodPicker, cx, useToast } from "@/components/ui";
 
-type SaleLite = { created_at: string; total: number; source: SaleSource; payment_method: Payment };
 type Entry = { date: string; label: string; kind: string; inAmt: number; outAmt: number };
 
 const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
@@ -102,33 +100,22 @@ export function ComptaClient() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const sb = createClient();
     const r = isoRange(range.from, range.to);
     const now = new Date();
-    const y0 = new Date(now.getFullYear(), now.getMonth() - 11, 1);
-    const yr = isoRange(toInputDate(y0), toInputDate(new Date(now.getFullYear(), now.getMonth() + 1, 0)));
-    try {
-      const salesQ = (gte: string, lte: string) =>
-        fetchAll<SaleLite>((a, b) => sb.from("sales").select("created_at, total, source, payment_method").eq("voided", false).gte("created_at", gte).lte("created_at", lte).range(a, b));
-      const chargesQ = (from: string, to: string) =>
-        fetchAll<Charge>((a, b) => sb.from("charges").select("*").gte("spent_at", from).lte("spent_at", to).range(a, b));
-      const salQ = (gte: string, lte: string) =>
-        fetchAll<SalaryPayment>((a, b) => sb.from("salary_payments").select("*").gte("paid_at", gte).lte("paid_at", lte).range(a, b));
-      const [s, c, p, ys, yc, yp] = await Promise.all([
-        salesQ(r.gte, r.lte),
-        chargesQ(range.from, range.to),
-        salQ(r.gte, r.lte),
-        salesQ(yr.gte, yr.lte),
-        chargesQ(toInputDate(y0), toInputDate(new Date(now.getFullYear(), now.getMonth() + 1, 0))),
-        salQ(yr.gte, yr.lte),
-      ]);
-      setSales(s);
-      setCharges(c);
-      setSalaries(p);
-      setYear({ sales: ys, charges: yc, salaries: yp });
-    } catch (e) {
-      toast(errMsg(e), "err");
+    const y0 = toInputDate(new Date(now.getFullYear(), now.getMonth() - 11, 1));
+    const y1 = toInputDate(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+    const yr = isoRange(y0, y1);
+    const [cur, yearRes] = await Promise.all([
+      ledgerData({ gteIso: r.gte, lteIso: r.lte, from: range.from, to: range.to }),
+      ledgerData({ gteIso: yr.gte, lteIso: yr.lte, from: y0, to: y1 }),
+    ]);
+    if (!cur.ok) toast(cur.error, "err");
+    if (cur.ok) {
+      setSales(cur.data.sales);
+      setCharges(cur.data.charges);
+      setSalaries(cur.data.salaries);
     }
+    if (yearRes.ok) setYear(yearRes.data);
     setLoading(false);
   }, [range, toast]);
   useEffect(() => {

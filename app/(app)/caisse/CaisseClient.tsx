@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Minus, Plus, Trash, MagnifyingGlass, CheckCircle } from "@phosphor-icons/react";
-import { createClient } from "@/lib/supabase/client";
+import { createSale, myDay } from "./actions";
 import { CATEGORIES, PAYMENTS } from "@/lib/catalog";
-import { errMsg, money, startOfDay } from "@/lib/format";
+import { money, startOfDay } from "@/lib/format";
 import type { Category, Me, MemberCard, MemberTier, Partner, Payment, Product } from "@/lib/types";
 import { Badge, Button, Field, PageHeader, Panel, Segmented, cx, useToast } from "@/components/ui";
 import { ProductMedia } from "@/components/product/ProductMedia";
@@ -41,14 +41,8 @@ export function CaisseClient({
   const [day, setDay] = useState({ count: 0, total: 0 });
 
   const loadDay = async () => {
-    const { data } = await createClient()
-      .from("sales")
-      .select("total")
-      .eq("employee_id", me.id)
-      .eq("voided", false)
-      .gte("created_at", startOfDay(new Date()).toISOString());
-    const rows = (data ?? []) as { total: number }[];
-    setDay({ count: rows.length, total: rows.reduce((s, r) => s + Number(r.total), 0) });
+    const r = await myDay(startOfDay(new Date()).toISOString());
+    if (r.ok) setDay(r.data);
   };
   useEffect(() => {
     loadDay();
@@ -114,16 +108,16 @@ export function CaisseClient({
   async function checkout() {
     if (!lines.length || invalid) return;
     setPending(true);
-    const { error } = await createClient().rpc("create_sale", {
-      p_items: lines.map((l) => ({ product_id: l.product.id, qty: l.qty, custom_price: l.customPrice })),
-      p_payment: payment,
-      p_member_id: memberId || null,
-      p_partner_id: partnerId || null,
-      p_customer: customer || null,
-      p_note: note || null,
+    const r = await createSale({
+      items: lines.map((l) => ({ product_id: l.product.id, qty: l.qty, custom_price: l.customPrice })),
+      payment,
+      memberId: memberId || null,
+      partnerId: partnerId || null,
+      customer: customer || null,
+      note: note || null,
     });
     setPending(false);
-    if (error) return toast(errMsg(error), "err");
+    if (!r.ok) return toast(r.error, "err");
     toast(`Vente encaissée · ${money(total)}`);
     reset();
     loadDay();

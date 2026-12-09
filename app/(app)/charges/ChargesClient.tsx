@@ -2,10 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Trash } from "@phosphor-icons/react";
-import { createClient } from "@/lib/supabase/client";
+import { addCharge, deleteCharge, listCharges } from "./actions";
 import { CHARGE_CATEGORIES, PAYMENTS, chargeLabel } from "@/lib/catalog";
-import { dateFr, errMsg, money, periodRange, toInputDate } from "@/lib/format";
-import { fetchAll } from "@/lib/fetch-all";
+import { dateFr, money, periodRange, toInputDate } from "@/lib/format";
 import type { Charge, ChargeCategory, Me, Partner, Payment } from "@/lib/types";
 import { Bar, Button, Empty, Field, PageHeader, Panel, PeriodPicker, Segmented, Stat, useToast } from "@/components/ui";
 
@@ -29,15 +28,9 @@ export function ChargesClient({ me, partners, staff }: { me: Me; partners: Partn
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const sb = createClient();
-    try {
-      const data = await fetchAll<Charge>((a, b) =>
-        sb.from("charges").select("*").gte("spent_at", range.from).lte("spent_at", range.to).order("spent_at", { ascending: false }).order("created_at", { ascending: false }).range(a, b),
-      );
-      setRows(data);
-    } catch (e) {
-      toast(errMsg(e), "err");
-    }
+    const res = await listCharges(range.from, range.to);
+    if (res.ok) setRows(res.data);
+    else toast(res.error, "err");
   }, [range, toast]);
   useEffect(() => {
     load();
@@ -48,9 +41,7 @@ export function ChargesClient({ me, partners, staff }: { me: Me; partners: Partn
     const amount = Number(form.amount);
     if (!(amount > 0)) return toast("Indiquez un montant supérieur à 0.", "err");
     setBusy(true);
-    const { error } = await createClient()
-      .from("charges")
-      .insert({
+    const res = await addCharge({
         label: form.label.trim(),
         category: form.category,
         amount,
@@ -58,10 +49,10 @@ export function ChargesClient({ me, partners, staff }: { me: Me; partners: Partn
         supplier: form.supplier.trim() || null,
         partner_id: form.partner_id || null,
         payment_method: form.payment_method,
-        note: form.note.trim() || null,
-      });
+      note: form.note.trim() || null,
+    });
     setBusy(false);
-    if (error) return toast(errMsg(error), "err");
+    if (!res.ok) return toast(res.error, "err");
     toast(`Charge enregistrée · ${money(amount)}`);
     setForm({ ...blank(), category: form.category, spent_at: form.spent_at });
     load();
@@ -69,8 +60,8 @@ export function ChargesClient({ me, partners, staff }: { me: Me; partners: Partn
 
   async function remove(c: Charge) {
     if (!confirm(`Supprimer la charge « ${c.label} » (${money(c.amount)}) ?`)) return;
-    const { error } = await createClient().from("charges").delete().eq("id", c.id);
-    if (error) return toast(errMsg(error), "err");
+    const res = await deleteCharge(c.id);
+    if (!res.ok) return toast(res.error, "err");
     load();
   }
 

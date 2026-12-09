@@ -1,50 +1,30 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getMe } from "@/lib/auth";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
-import { toAuthPassword, usernameToEmail } from "@/lib/env";
+import { must, withLevel, type R } from "@/lib/auth";
+import { db } from "@/lib/supabase/admin";
+import { hashPassword } from "@/lib/session";
 
-type Result = { ok: true } | { ok: false; error: string };
-
-async function assertDirection() {
-  const me = await getMe();
-  if (!me || me.level < 3) throw new Error("Réservé à la Direction.");
-  return me;
-}
-
-const USERNAME = /^[a-z0-9._-]{3,32}$/;
+const USERNAME = /^[a-z0-9._-]{2,32}$/;
 
 export async function createEmployee(input: {
   username: string;
   full_name: string;
   grade_id: string;
   password: string;
-}): Promise<Result> {
-  try {
-    await assertDirection();
+}): Promise<R<null>> {
+  return withLevel(3, async () => {
     const username = input.username.trim().toLowerCase();
-    if (!USERNAME.test(username)) return { ok: false, error: "Pseudo : 3 à 32 caractères, lettres minuscules, chiffres, point, tiret." };
-    if (!input.password) return { ok: false, error: "Mot de passe requis." };
-    if (!input.full_name.trim()) return { ok: false, error: "Nom RP requis." };
-
-    const admin = createAdminClient();
-    const { error } = await admin.auth.admin.createUser({
-      email: usernameToEmail(username),
-      password: toAuthPassword(input.password),
-      email_confirm: true,
-      user_metadata: { username, full_name: input.full_name.trim() },
-      app_metadata: { grade_id: input.grade_id },
-    });
-    if (error) {
-      return { ok: false, error: /already|exists|registered/i.test(error.message) ? "Ce pseudo est déjà pris." : error.message };
-    }
+    if (!USERNAME.test(username)) throw new Error("Pseudo : lettres minuscules, chiffres, point ou tiret.");
+    if (!input.full_name.trim()) throw new Error("Nom RP requis.");
+    if (!input.password) throw new Error("Mot de passe requis.");
+    const { error } = await db()
+      .from("profiles")
+      .insert({ username, full_name: input.full_name.trim(), grade_id: input.grade_id || null, password_hash: hashPassword(input.password) });
+    if (error) throw new Error(error.code === "23505" ? "Ce pseudo est déjà pris." : error.message);
     revalidatePath("/equipe");
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Erreur" };
-  }
+    return null;
+  });
 }
 
 export async function updateEmployee(input: {
@@ -52,36 +32,24 @@ export async function updateEmployee(input: {
   full_name: string;
   grade_id: string | null;
   active: boolean;
-}): Promise<Result> {
-  try {
-    const me = await assertDirection();
-    if (input.id === me.id && !input.active) return { ok: false, error: "Vous ne pouvez pas désactiver votre propre compte." };
-    const supabase = await createClient();
-    const { error } = await supabase
-      .from("profiles")
-      .update({ full_name: input.full_name.trim(), grade_id: input.grade_id, active: input.active })
-      .eq("id", input.id);
-    if (error) return { ok: false, error: error.message };
-
-    // Bloque aussi la connexion d'un compte désactivé
-    const admin = createAdminClient();
-    await admin.auth.admin.updateUserById(input.id, { ban_duration: input.active ? "none" : "876000h" });
-
+}): Promise<R<null>> {
+  return withLevel(3, async (me) => {
+    if (input.id === me.id && !input.active) throw new Error("Vous ne pouvez pas désactiver votre propre compte.");
+    must(
+      await db()
+        .from("profiles")
+        .update({ full_name: input.full_name.trim(), grade_id: input.grade_id, active: input.active })
+        .eq("id", input.id),
+    );
     revalidatePath("/equipe");
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Erreur" };
-  }
+    return null;
+  });
 }
 
-export async function resetPassword(id: string, password: string): Promise<Result> {
-  try {
-    await assertDirection();
-    if (!password) return { ok: false, error: "Mot de passe requis." };
-    const { error } = await createAdminClient().auth.admin.updateUserById(id, { password: toAuthPassword(password) });
-    if (error) return { ok: false, error: error.message };
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Erreur" };
-  }
+export async function resetPassword(id: string, password: string): Promise<R<null>> {
+  return withLevel(3, async () => {
+    if (!password) throw new Error("Mot de passe requis.");
+    must(await db().from("profiles").update({ password_hash: hashPassword(password) }).eq("id", id));
+    return null;
+  });
 }

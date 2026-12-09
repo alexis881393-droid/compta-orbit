@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CaretLeft, CaretRight, Plus, Phone, UsersThree, Clock, Warning } from "@phosphor-icons/react";
-import { createClient } from "@/lib/supabase/client";
+import { deleteReservation, listReservations, saveReservation, setReservationStatus, settleReservation } from "./actions";
 import { categoryLabel, PAYMENTS, RESA_STATUS } from "@/lib/catalog";
-import { addDays, dateFr, errMsg, fromInputDate, money, timeFr, toInputDate } from "@/lib/format";
+import { addDays, dateFr, fromInputDate, money, timeFr, toInputDate } from "@/lib/format";
 import type { Me, Payment, Product, Reservation, ResaStatus } from "@/lib/types";
 import { Badge, Button, Empty, Field, Modal, PageHeader, Panel, Segmented, cx, useToast } from "@/components/ui";
 import { ProductMedia } from "@/components/product/ProductMedia";
@@ -61,14 +61,9 @@ export function ReservationsClient({ me, spaces, staff }: { me: Me; spaces: Prod
     const from = fromInputDate(date);
     const to = addDays(from, span === "jour" ? 1 : 7);
     // On charge aussi la veille pour détecter les chevauchements après minuit.
-    const { data, error } = await createClient()
-      .from("reservations")
-      .select("*")
-      .gte("starts_at", addDays(from, -1).toISOString())
-      .lt("starts_at", to.toISOString())
-      .order("starts_at");
-    if (error) toast(errMsg(error), "err");
-    setRows((data ?? []) as Reservation[]);
+    const r = await listReservations(addDays(from, -1).toISOString(), to.toISOString());
+    if (!r.ok) toast(r.error, "err");
+    setRows(r.ok ? r.data : []);
     setLoading(false);
   }, [date, span, toast]);
 
@@ -152,25 +147,24 @@ export function ReservationsClient({ me, spaces, staff }: { me: Me; spaces: Prod
       status: draft.status,
       note: draft.note.trim() || null,
     };
-    const sb = createClient();
-    const { error } = draft.id ? await sb.from("reservations").update(payload).eq("id", draft.id) : await sb.from("reservations").insert(payload);
+    const r = await saveReservation(draft.id, payload);
     setSaving(false);
-    if (error) return toast(errMsg(error), "err");
+    if (!r.ok) return toast(r.error, "err");
     toast(draft.id ? "Réservation modifiée" : "Réservation créée");
     setDraft(null);
     load();
   }
 
   async function setStatus(r: Reservation, status: ResaStatus) {
-    const { error } = await createClient().from("reservations").update({ status }).eq("id", r.id);
-    if (error) return toast(errMsg(error), "err");
+    const res = await setReservationStatus(r.id, status);
+    if (!res.ok) return toast(res.error, "err");
     load();
   }
 
   async function settle() {
     if (!payFor) return;
-    const { error } = await createClient().rpc("settle_reservation", { p_id: payFor.id, p_payment: payMethod });
-    if (error) return toast(errMsg(error), "err");
+    const r = await settleReservation(payFor.id, payMethod);
+    if (!r.ok) return toast(r.error, "err");
     toast(`Réservation encaissée · ${money(payFor.price)}`);
     setPayFor(null);
     load();
@@ -178,8 +172,8 @@ export function ReservationsClient({ me, spaces, staff }: { me: Me; spaces: Prod
 
   async function remove(r: Reservation) {
     if (!confirm(`Supprimer la réservation de ${r.customer_name} ?`)) return;
-    const { error } = await createClient().from("reservations").delete().eq("id", r.id);
-    if (error) return toast(errMsg(error), "err");
+    const res = await deleteReservation(r.id);
+    if (!res.ok) return toast(res.error, "err");
     load();
   }
 

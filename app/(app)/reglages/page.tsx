@@ -1,5 +1,5 @@
 import { requireLevel } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/supabase/admin";
 import type { Grade, MemberTier, Product } from "@/lib/types";
 import { ReglagesClient } from "./ReglagesClient";
 
@@ -7,7 +7,7 @@ export const metadata = { title: "Réglages" };
 
 export default async function ReglagesPage() {
   await requireLevel(3);
-  const supabase = await createClient();
+  const supabase = db();
   const [products, grades, tiers] = await Promise.all([
     supabase.from("products").select("*").order("category").order("sort"),
     supabase.from("grades").select("*").order("sort"),

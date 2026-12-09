@@ -15,18 +15,21 @@ Stack : Next.js 16 (App Router) · Supabase (Postgres, Auth, RLS) · Tailwind CS
 
 Le niveau vient du **grade** de l'employé (Réglages › Grades).
 
+## Comptes
+
+Pas de comptes Supabase : chaque employé est une ligne de la table `profiles`
+(nom RP, pseudo, mot de passe hashé, grade). La connexion est gérée par l'app (cookie signé).
+Toutes les requêtes passent par le serveur avec la clé secrète Supabase ; la base est fermée à la clé publique.
+
 ## Mise en place
 
 1. **Supabase** : créer un projet, puis dans *SQL Editor* exécuter `supabase/01_schema.sql`, puis `supabase/02_seed.sql`.
-2. **Auth** : *Authentication › Sign In / Providers* : désactiver « Allow new users to sign up ».
-   Garder le provider Email activé (il sert au couple pseudo / mot de passe) et désactiver « Confirm email ».
-3. **Variables d'environnement** (voir `.env.example`) dans Vercel et dans `.env.local` en local.
-4. **Premier compte** : ouvrir le site, il redirige vers `/setup` tant qu'aucun compte n'existe.
+   Si une ancienne version du schéma a déjà été lancée, exécuter d'abord `supabase/00_reset.sql` (efface les données de l'app).
+2. **Variables d'environnement** (voir `.env.example`) dans Vercel et dans `.env.local` en local :
+   `NEXT_PUBLIC_SUPABASE_URL` et `SUPABASE_SECRET_KEY`.
+3. **Premier compte** : ouvrir le site, il redirige vers `/setup` tant qu'aucun compte n'existe.
    Saisir nom RP, pseudo et mot de passe : ce compte devient Direction.
-5. Les autres employés se créent depuis la page **Équipe** (nom RP + pseudo + mot de passe).
-
-Aucun email n'est demandé : le pseudo est converti en adresse technique interne
-(`pseudo@orbit.local`) que Supabase Auth exige, jamais utilisée pour envoyer quoi que ce soit.
+4. Les autres employés se créent depuis la page **Équipe** (nom RP + pseudo + mot de passe libre).
 
 ## Développement local
 

@@ -2,6 +2,10 @@
 -- L'ORBIT · Compta — schéma Supabase
 -- À exécuter en entier dans Supabase > SQL Editor (une seule fois),
 -- puis exécuter 02_seed.sql.
+--
+-- Aucun compte Supabase Auth : les employés sont des lignes de public.profiles
+-- (pseudo, nom RP, mot de passe hashé). Seul le serveur de l'app, avec la clé
+-- secrète (service_role), lit et écrit dans la base.
 -- =============================================================
 
 create extension if not exists pgcrypto;
@@ -21,69 +25,30 @@ create table if not exists public.grades (
 );
 
 -- -------------------------------------------------------------
--- PROFILS EMPLOYÉS (1 ligne par compte Supabase Auth)
+-- COMPTES EMPLOYÉS
 -- -------------------------------------------------------------
 create table if not exists public.profiles (
-  id         uuid primary key references auth.users(id) on delete cascade,
-  username   text not null unique,
-  full_name  text not null,
-  phone      text,
-  grade_id   uuid references public.grades(id) on delete set null,
-  active     boolean not null default true,
-  hired_at   date not null default current_date,
-  created_at timestamptz not null default now()
+  id            uuid primary key default gen_random_uuid(),
+  username      text not null unique,
+  full_name     text not null,
+  password_hash text not null,
+  grade_id      uuid references public.grades(id) on delete set null,
+  active        boolean not null default true,
+  hired_at      date not null default current_date,
+  created_at    timestamptz not null default now()
 );
 
--- Niveau d'accès de l'utilisateur connecté (0 si inactif / inconnu)
-create or replace function public.my_level()
+-- Niveau d'accès d'un employé (0 si inactif ou sans grade)
+create or replace function public.employee_level(p_employee uuid)
 returns int
-language sql stable security definer set search_path = public
+language sql stable set search_path = public
 as $$
   select coalesce((
     select g.level from public.profiles p
     join public.grades g on g.id = p.grade_id
-    where p.id = auth.uid() and p.active
+    where p.id = p_employee and p.active
   ), 0);
 $$;
-
--- Création automatique du profil à la création d'un compte.
--- Le tout premier compte devient Direction (bootstrap).
--- Le grade n'est lu que dans app_metadata (non modifiable par l'utilisateur).
-create or replace function public.handle_new_user()
-returns trigger
-language plpgsql security definer set search_path = public
-as $$
-declare
-  v_grade    uuid;
-  v_username text;
-begin
-  v_username := lower(coalesce(nullif(new.raw_user_meta_data->>'username', ''), split_part(new.email, '@', 1)));
-
-  if not exists (select 1 from public.profiles) then
-    select id into v_grade from public.grades order by level desc, sort desc limit 1;
-  else
-    v_grade := nullif(new.raw_app_meta_data->>'grade_id', '')::uuid;
-    if v_grade is null then
-      select id into v_grade from public.grades order by level asc, sort asc limit 1;
-    end if;
-  end if;
-
-  insert into public.profiles (id, username, full_name, phone, grade_id)
-  values (
-    new.id,
-    v_username,
-    coalesce(nullif(new.raw_user_meta_data->>'full_name', ''), v_username),
-    nullif(new.raw_user_meta_data->>'phone', ''),
-    v_grade
-  );
-  return new;
-end;
-$$;
-
-drop trigger if exists on_auth_user_created on auth.users;
-create trigger on_auth_user_created
-  after insert on auth.users
-  for each row execute function public.handle_new_user();
 
 -- -------------------------------------------------------------
 -- CARTE : produits & prestations
@@ -132,7 +97,7 @@ create table if not exists public.member_cards (
   status       text not null default 'active' check (status in ('active','suspendue')),
   started_at   date not null default current_date,
   expires_at   date not null,
-  employee_id  uuid references public.profiles(id) on delete set null default auth.uid(),
+  employee_id  uuid references public.profiles(id) on delete set null,
   note         text,
   created_at   timestamptz not null default now()
 );
@@ -168,7 +133,7 @@ create table if not exists public.reservations (
   price         numeric(12,2) not null default 0 check (price >= 0),
   status        text not null default 'confirmee'
                   check (status in ('en_attente','confirmee','arrivee','terminee','annulee')),
-  employee_id   uuid references public.profiles(id) on delete set null default auth.uid(),
+  employee_id   uuid references public.profiles(id) on delete set null,
   sale_id       uuid,
   note          text,
   created_at    timestamptz not null default now()
@@ -233,7 +198,7 @@ create table if not exists public.charges (
   supplier       text,
   partner_id     uuid references public.partners(id) on delete set null,
   payment_method text not null default 'banque' check (payment_method in ('especes','banque')),
-  employee_id    uuid references public.profiles(id) on delete set null default auth.uid(),
+  employee_id    uuid references public.profiles(id) on delete set null,
   note           text,
   created_at     timestamptz not null default now()
 );
@@ -253,17 +218,19 @@ create table if not exists public.salary_payments (
   bonus        numeric(12,2) not null default 0,
   amount       numeric(12,2) not null check (amount >= 0),
   paid_at      timestamptz not null default now(),
-  paid_by      uuid references public.profiles(id) on delete set null default auth.uid(),
+  paid_by      uuid references public.profiles(id) on delete set null,
   note         text
 );
 create index if not exists salary_paid_idx on public.salary_payments (paid_at desc);
 
 -- =============================================================
--- FONCTIONS MÉTIER (sécurisées : prix recalculés côté serveur)
+-- FONCTIONS MÉTIER (prix recalculés côté base)
+-- Appelées uniquement par le serveur de l'app, qui passe l'employé connecté.
 -- =============================================================
 
 -- Encaissement caisse
 create or replace function public.create_sale(
+  p_employee   uuid,
   p_items      jsonb,
   p_payment    text default 'especes',
   p_member_id  uuid default null,
@@ -271,7 +238,7 @@ create or replace function public.create_sale(
   p_customer   text default null,
   p_note       text default null
 ) returns uuid
-language plpgsql security definer set search_path = public
+language plpgsql set search_path = public
 as $$
 declare
   v_sale        uuid;
@@ -287,7 +254,7 @@ declare
   v_sub         numeric := 0;
   v_net         numeric := 0;
 begin
-  if public.my_level() < 1 then raise exception 'Accès refusé'; end if;
+  if public.employee_level(p_employee) < 1 then raise exception 'Accès refusé'; end if;
   if p_payment not in ('especes','banque') then raise exception 'Moyen de paiement invalide'; end if;
   if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
     raise exception 'Le ticket est vide';
@@ -306,7 +273,7 @@ begin
   end if;
 
   insert into public.sales (employee_id, source, payment_method, member_id, partner_id, customer_name, note)
-  values (auth.uid(), 'caisse', p_payment, p_member_id, p_partner_id,
+  values (p_employee, 'caisse', p_payment, p_member_id, p_partner_id,
           nullif(trim(p_customer), ''), nullif(trim(p_note), ''))
   returning id into v_sale;
 
@@ -346,15 +313,15 @@ end;
 $$;
 
 -- Encaissement d'une réservation
-create or replace function public.settle_reservation(p_id uuid, p_payment text default 'especes')
+create or replace function public.settle_reservation(p_employee uuid, p_id uuid, p_payment text default 'especes')
 returns uuid
-language plpgsql security definer set search_path = public
+language plpgsql set search_path = public
 as $$
 declare
   r      public.reservations%rowtype;
   v_sale uuid;
 begin
-  if public.my_level() < 1 then raise exception 'Accès refusé'; end if;
+  if public.employee_level(p_employee) < 1 then raise exception 'Accès refusé'; end if;
   if p_payment not in ('especes','banque') then raise exception 'Moyen de paiement invalide'; end if;
 
   select * into r from public.reservations where id = p_id for update;
@@ -364,7 +331,7 @@ begin
   if r.price <= 0 then raise exception 'Indiquez un prix avant d''encaisser'; end if;
 
   insert into public.sales (employee_id, source, payment_method, reservation_id, customer_name, subtotal, discount, total)
-  values (auth.uid(), 'reservation', p_payment, r.id, r.customer_name, r.price, 0, r.price)
+  values (p_employee, 'reservation', p_payment, r.id, r.customer_name, r.price, 0, r.price)
   returning id into v_sale;
 
   insert into public.sale_items (sale_id, product_id, name, category, pricing, unit_price, qty, line_total)
@@ -380,9 +347,9 @@ end;
 $$;
 
 -- Vente interne d'une mensualité de carte membre
-create or replace function public._charge_member_month(p_card uuid, p_payment text)
+create or replace function public._charge_member_month(p_employee uuid, p_card uuid, p_payment text)
 returns uuid
-language plpgsql security definer set search_path = public
+language plpgsql set search_path = public
 as $$
 declare
   c      public.member_cards%rowtype;
@@ -393,7 +360,7 @@ begin
   select * into t from public.member_tiers where tier = c.tier;
 
   insert into public.sales (employee_id, source, payment_method, member_id, customer_name, subtotal, discount, total)
-  values (auth.uid(), 'carte', p_payment, c.id, c.holder_name, t.price, 0, t.price)
+  values (p_employee, 'carte', p_payment, c.id, c.holder_name, t.price, 0, t.price)
   returning id into v_sale;
 
   insert into public.sale_items (sale_id, name, category, pricing, unit_price, qty, line_total)
@@ -401,22 +368,22 @@ begin
   return v_sale;
 end;
 $$;
-revoke all on function public._charge_member_month(uuid, text) from public, anon, authenticated;
 
 -- Création d'une carte de membre + 1er mois encaissé
 create or replace function public.create_member_card(
-  p_holder  text,
-  p_phone   text,
-  p_tier    text,
-  p_score   int,
-  p_payment text default 'especes',
-  p_note    text default null
+  p_employee uuid,
+  p_holder   text,
+  p_phone    text,
+  p_tier     text,
+  p_score    int,
+  p_payment  text default 'especes',
+  p_note     text default null
 ) returns uuid
-language plpgsql security definer set search_path = public
+language plpgsql set search_path = public
 as $$
 declare
   t      public.member_tiers%rowtype;
-  v_lvl  int := public.my_level();
+  v_lvl  int := public.employee_level(p_employee);
   v_used int;
   v_id   uuid;
 begin
@@ -438,58 +405,53 @@ begin
     if v_used >= t.places then raise exception 'Plus de place disponible en %', t.label; end if;
   end if;
 
-  insert into public.member_cards (number, holder_name, phone, tier, social_score, expires_at, note)
+  insert into public.member_cards (number, holder_name, phone, tier, social_score, expires_at, note, employee_id)
   values (
     'ORB-' || upper(left(p_tier, 1)) || '-' || lpad(nextval('public.member_card_seq')::text, 4, '0'),
     trim(p_holder), nullif(trim(p_phone), ''), p_tier, coalesce(p_score, 0),
-    (current_date + interval '1 month')::date, nullif(trim(p_note), '')
+    (current_date + interval '1 month')::date, nullif(trim(p_note), ''), p_employee
   ) returning id into v_id;
 
-  perform public._charge_member_month(v_id, p_payment);
+  perform public._charge_member_month(p_employee, v_id, p_payment);
   return v_id;
 end;
 $$;
 
 -- Renouvellement d'un mois
-create or replace function public.renew_member_card(p_id uuid, p_payment text default 'especes')
+create or replace function public.renew_member_card(p_employee uuid, p_id uuid, p_payment text default 'especes')
 returns uuid
-language plpgsql security definer set search_path = public
+language plpgsql set search_path = public
 as $$
 begin
-  if public.my_level() < 1 then raise exception 'Accès refusé'; end if;
+  if public.employee_level(p_employee) < 1 then raise exception 'Accès refusé'; end if;
   if p_payment not in ('especes','banque') then raise exception 'Moyen de paiement invalide'; end if;
   update public.member_cards
      set expires_at = (greatest(expires_at, current_date) + interval '1 month')::date,
          status     = 'active'
    where id = p_id;
   if not found then raise exception 'Carte introuvable'; end if;
-  return public._charge_member_month(p_id, p_payment);
+  return public._charge_member_month(p_employee, p_id, p_payment);
 end;
 $$;
 
 -- Annulation d'une vente (manager +)
-create or replace function public.void_sale(p_id uuid, p_reason text default null)
+create or replace function public.void_sale(p_employee uuid, p_id uuid, p_reason text default null)
 returns void
-language plpgsql security definer set search_path = public
+language plpgsql set search_path = public
 as $$
 begin
-  if public.my_level() < 2 then raise exception 'Réservé aux managers'; end if;
+  if public.employee_level(p_employee) < 2 then raise exception 'Réservé aux managers'; end if;
   update public.sales
-     set voided = true, voided_by = auth.uid(), void_reason = nullif(trim(p_reason), '')
+     set voided = true, voided_by = p_employee, void_reason = nullif(trim(p_reason), '')
    where id = p_id and not voided;
   update public.reservations set sale_id = null where sale_id = p_id;
 end;
 $$;
 
-grant execute on function public.my_level()                                         to authenticated;
-grant execute on function public.create_sale(jsonb, text, uuid, uuid, text, text)    to authenticated;
-grant execute on function public.settle_reservation(uuid, text)                      to authenticated;
-grant execute on function public.create_member_card(text, text, text, int, text, text) to authenticated;
-grant execute on function public.renew_member_card(uuid, text)                       to authenticated;
-grant execute on function public.void_sale(uuid, text)                               to authenticated;
-
 -- =============================================================
--- ROW LEVEL SECURITY
+-- VERROUILLAGE : RLS activée sans aucune policy.
+-- La clé publique (anon / authenticated) ne voit rien.
+-- Seul le serveur de l'app, avec la clé secrète (service_role), accède aux données.
 -- =============================================================
 alter table public.grades          enable row level security;
 alter table public.profiles        enable row level security;
@@ -503,56 +465,11 @@ alter table public.sale_items      enable row level security;
 alter table public.charges         enable row level security;
 alter table public.salary_payments enable row level security;
 
--- Lecture pour tout employé actif
-create policy "grades_read"   on public.grades       for select to authenticated using (public.my_level() >= 1);
-create policy "profiles_read" on public.profiles     for select to authenticated using (public.my_level() >= 1 or id = auth.uid());
-create policy "products_read" on public.products     for select to authenticated using (public.my_level() >= 1);
-create policy "tiers_read"    on public.member_tiers for select to authenticated using (public.my_level() >= 1);
-create policy "partners_read" on public.partners     for select to authenticated using (public.my_level() >= 1);
+revoke all on all tables    in schema public from anon, authenticated;
+revoke all on all sequences in schema public from anon, authenticated;
+revoke all on all functions in schema public from public, anon, authenticated;
 
--- Direction : réglages & équipe
-create policy "grades_write"   on public.grades       for all to authenticated using (public.my_level() >= 3) with check (public.my_level() >= 3);
-create policy "profiles_write" on public.profiles     for update to authenticated using (public.my_level() >= 3) with check (public.my_level() >= 3);
-create policy "products_write" on public.products     for all to authenticated using (public.my_level() >= 3) with check (public.my_level() >= 3);
-create policy "tiers_write"    on public.member_tiers for all to authenticated using (public.my_level() >= 3) with check (public.my_level() >= 3);
-
--- Managers : partenaires
-create policy "partners_write" on public.partners for all to authenticated using (public.my_level() >= 2) with check (public.my_level() >= 2);
-
--- Cartes membres : lecture + mise à jour (statut, score) pour l'équipe ; création via RPC
-create policy "cards_read"   on public.member_cards for select to authenticated using (public.my_level() >= 1);
-create policy "cards_update" on public.member_cards for update to authenticated using (public.my_level() >= 1) with check (public.my_level() >= 1);
-create policy "cards_delete" on public.member_cards for delete to authenticated using (public.my_level() >= 3);
-
--- Réservations : toute l'équipe
-create policy "resa_read"   on public.reservations for select to authenticated using (public.my_level() >= 1);
-create policy "resa_insert" on public.reservations for insert to authenticated with check (public.my_level() >= 1);
-create policy "resa_update" on public.reservations for update to authenticated using (public.my_level() >= 1) with check (public.my_level() >= 1);
-create policy "resa_delete" on public.reservations for delete to authenticated using (public.my_level() >= 2);
-
--- Ventes : chacun voit les siennes, managers voient tout. Écriture via RPC uniquement.
-create policy "sales_read" on public.sales for select to authenticated
-  using (public.my_level() >= 2 or (public.my_level() >= 1 and employee_id = auth.uid()));
-create policy "sale_items_read" on public.sale_items for select to authenticated
-  using (exists (select 1 from public.sales s where s.id = sale_id));
-
--- Charges : managers
-create policy "charges_read"   on public.charges for select to authenticated using (public.my_level() >= 2);
-create policy "charges_insert" on public.charges for insert to authenticated with check (public.my_level() >= 2);
-create policy "charges_update" on public.charges for update to authenticated using (public.my_level() >= 3) with check (public.my_level() >= 3);
-create policy "charges_delete" on public.charges for delete to authenticated
-  using (public.my_level() >= 3 or (public.my_level() >= 2 and employee_id = auth.uid()));
-
--- Salaires : direction (chaque employé voit ses propres versements)
-create policy "salary_read"  on public.salary_payments for select to authenticated
-  using (public.my_level() >= 3 or employee_id = auth.uid());
-create policy "salary_write" on public.salary_payments for all to authenticated
-  using (public.my_level() >= 3) with check (public.my_level() >= 3);
-
--- =============================================================
--- DROITS API (Data API) — la sécurité réelle est assurée par les RLS ci-dessus
--- =============================================================
-grant usage on schema public to authenticated;
-grant select, insert, update, delete on all tables in schema public to authenticated;
-grant usage, select on all sequences in schema public to authenticated;
-revoke all on all tables in schema public from anon;
+grant usage on schema public to service_role;
+grant all on all tables    in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+grant all on all functions in schema public to service_role;

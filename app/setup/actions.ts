@@ -1,12 +1,11 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/supabase/admin";
 import { needsSetup } from "@/lib/bootstrap";
-import { toAuthPassword, usernameToEmail } from "@/lib/env";
+import { hashPassword, setSession } from "@/lib/session";
 
-const USERNAME = /^[a-z0-9._-]{3,32}$/;
+const USERNAME = /^[a-z0-9._-]{2,32}$/;
 
 export async function createFirstDirector(_: string | null, form: FormData): Promise<string | null> {
   if (!(await needsSetup())) return "Le compte Direction existe déjà. Connectez-vous.";
@@ -14,20 +13,21 @@ export async function createFirstDirector(_: string | null, form: FormData): Pro
   const username = String(form.get("username") ?? "").trim().toLowerCase();
   const fullName = String(form.get("full_name") ?? "").trim();
   const password = String(form.get("password") ?? "");
-  if (!USERNAME.test(username)) return "Pseudo : 3 à 32 caractères, lettres minuscules, chiffres, point, tiret.";
+  if (!USERNAME.test(username)) return "Pseudo : lettres minuscules, chiffres, point ou tiret.";
   if (!fullName) return "Nom RP requis.";
   if (!password) return "Mot de passe requis.";
 
-  // Le trigger donne automatiquement le grade Direction au tout premier compte.
-  const { error } = await createAdminClient().auth.admin.createUser({
-    email: usernameToEmail(username),
-    password: toAuthPassword(password),
-    email_confirm: true,
-    user_metadata: { username, full_name: fullName },
-  });
+  const sb = db();
+  const { data: grade } = await sb.from("grades").select("id").order("level", { ascending: false }).order("sort", { ascending: false }).limit(1).maybeSingle();
+  if (!grade) return "Aucun grade trouvé : exécutez d'abord 02_seed.sql.";
+
+  const { data, error } = await sb
+    .from("profiles")
+    .insert({ username, full_name: fullName, password_hash: hashPassword(password), grade_id: grade.id })
+    .select("id")
+    .single();
   if (error) return error.message;
 
-  const supabase = await createClient();
-  await supabase.auth.signInWithPassword({ email: usernameToEmail(username), password: toAuthPassword(password) });
+  await setSession(data.id);
   redirect("/caisse");
 }

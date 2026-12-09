@@ -1,9 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
-import { dateFr, errMsg, isoRange, money, num, periodRange } from "@/lib/format";
-import { fetchAll } from "@/lib/fetch-all";
+import { deleteSalary, paySalary, payrollData } from "./actions";
+import { dateFr, isoRange, money, num, periodRange } from "@/lib/format";
 import type { Grade, Profile, SalaryPayment } from "@/lib/types";
 import { Badge, Bar, Button, Empty, Field, Modal, PageHeader, PeriodPicker, Stat, useToast } from "@/components/ui";
 
@@ -31,22 +30,12 @@ export function SalairesClient() {
   const [note, setNote] = useState("");
 
   const load = useCallback(async () => {
-    const sb = createClient();
     const r = isoRange(range.from, range.to);
-    try {
-      const [{ data: profiles }, s, { data: pay }] = await Promise.all([
-        sb.from("profiles").select("*, grade:grades(*)").order("full_name"),
-        fetchAll<{ employee_id: string; total: number }>((a, b) =>
-          sb.from("sales").select("employee_id, total").eq("voided", false).gte("created_at", r.gte).lte("created_at", r.lte).range(a, b),
-        ),
-        sb.from("salary_payments").select("*").lte("period_start", range.to).gte("period_end", range.from).order("paid_at", { ascending: false }),
-      ]);
-      setStaff((profiles ?? []) as (Profile & { grade: Grade | null })[]);
-      setSales(s);
-      setPayments((pay ?? []) as SalaryPayment[]);
-    } catch (e) {
-      toast(errMsg(e), "err");
-    }
+    const res = await payrollData({ gteIso: r.gte, lteIso: r.lte, from: range.from, to: range.to });
+    if (!res.ok) return toast(res.error, "err");
+    setStaff(res.data.staff);
+    setSales(res.data.sales);
+    setPayments(res.data.payments);
   }, [range, toast]);
   useEffect(() => {
     load();
@@ -83,9 +72,7 @@ export function SalairesClient() {
 
   async function pay() {
     if (!paying) return;
-    const { error } = await createClient()
-      .from("salary_payments")
-      .insert({
+    const res = await paySalary({
         employee_id: paying.p.id,
         period_start: range.from,
         period_end: range.to,
@@ -95,8 +82,8 @@ export function SalairesClient() {
         bonus,
         amount: amount + bonus,
         note: note.trim() || null,
-      });
-    if (error) return toast(errMsg(error), "err");
+    });
+    if (!res.ok) return toast(res.error, "err");
     toast(`Salaire versé à ${paying.p.full_name} · ${money(amount + bonus)}`);
     setPaying(null);
     load();
@@ -104,8 +91,8 @@ export function SalairesClient() {
 
   async function cancelPayment(x: SalaryPayment) {
     if (!confirm(`Supprimer le versement de ${money(x.amount)} à ${names[x.employee_id]} ?`)) return;
-    const { error } = await createClient().from("salary_payments").delete().eq("id", x.id);
-    if (error) return toast(errMsg(error), "err");
+    const res = await deleteSalary(x.id);
+    if (!res.ok) return toast(res.error, "err");
     load();
   }
 

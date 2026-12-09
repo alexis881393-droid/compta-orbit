@@ -1,40 +1,18 @@
-import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { SUPABASE_PUBLIC_KEY, SUPABASE_URL } from "@/lib/env";
 
-export async function proxy(request: NextRequest) {
-  let response = NextResponse.next({ request });
+const SESSION_COOKIE = "orbit_session";
 
-  const supabase = createServerClient(SUPABASE_URL, SUPABASE_PUBLIC_KEY, {
-    cookies: {
-      getAll() {
-        return request.cookies.getAll();
-      },
-      setAll(cookiesToSet) {
-        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-        response = NextResponse.next({ request });
-        cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
-      },
-    },
-  });
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+/** Filtre rapide : sans cookie de session, retour à la connexion. La vérification complète se fait côté serveur. */
+export function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
-  const isLogin = path.startsWith("/login") || path.startsWith("/setup");
-  if (!user && !isLogin) {
+  const isPublic = path.startsWith("/login") || path.startsWith("/setup") || path.startsWith("/auth/");
+  if (!isPublic && !request.cookies.has(SESSION_COOKIE)) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
+    url.search = "";
     return NextResponse.redirect(url);
   }
-  if (user && isLogin) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/caisse";
-    return NextResponse.redirect(url);
-  }
-  return response;
+  return NextResponse.next();
 }
 
 export const config = {

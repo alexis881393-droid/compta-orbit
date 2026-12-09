@@ -3,9 +3,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash } from "@phosphor-icons/react";
-import { createClient } from "@/lib/supabase/client";
+import { deleteGrade as deleteGradeAction, deleteProduct as deleteProductAction, patchProduct, saveGrade as saveGradeAction, saveProduct as saveProductAction, saveTier as saveTierAction } from "./actions";
 import { CATEGORIES, LEVELS, categoryLabel } from "@/lib/catalog";
-import { errMsg, money, num } from "@/lib/format";
+import { money, num } from "@/lib/format";
 import type { Category, Grade, MemberTier, Pricing, Product } from "@/lib/types";
 import { Badge, Button, Field, Modal, PageHeader, Panel, Segmented, cx, useToast } from "@/components/ui";
 import { ProductMedia } from "@/components/product/ProductMedia";
@@ -50,11 +50,9 @@ export function ReglagesClient({ products, grades, tiers }: { products: Product[
     if (!product) return;
     setBusy(true);
     const { id, ...p } = product;
-    const payload = { ...p, description: p.description || null, image_url: p.image_url || null };
-    const sb = createClient();
-    const { error } = id ? await sb.from("products").update(payload).eq("id", id) : await sb.from("products").insert(payload);
+    const r = await saveProductAction(id, p);
     setBusy(false);
-    if (error) return toast(errMsg(error), "err");
+    if (!r.ok) return toast(r.error, "err");
     setProduct(null);
     done(id ? "Produit modifié" : "Produit ajouté");
   }
@@ -62,8 +60,8 @@ export function ReglagesClient({ products, grades, tiers }: { products: Product[
   async function quickPrice(p: Product) {
     const v = Number(prices[p.id]);
     if (Number.isNaN(v) || v < 0) return toast("Prix invalide", "err");
-    const { error } = await createClient().from("products").update({ price: v }).eq("id", p.id);
-    if (error) return toast(errMsg(error), "err");
+    const r = await patchProduct(p.id, { price: v });
+    if (!r.ok) return toast(r.error, "err");
     setPrices((s) => {
       const n = { ...s };
       delete n[p.id];
@@ -73,15 +71,15 @@ export function ReglagesClient({ products, grades, tiers }: { products: Product[
   }
 
   async function toggleProduct(p: Product) {
-    const { error } = await createClient().from("products").update({ active: !p.active }).eq("id", p.id);
-    if (error) return toast(errMsg(error), "err");
+    const r = await patchProduct(p.id, { active: !p.active });
+    if (!r.ok) return toast(r.error, "err");
     done(p.active ? `${p.name} retiré de la carte` : `${p.name} remis à la carte`);
   }
 
   async function deleteProduct(id: string, name: string) {
     if (!confirm(`Supprimer définitivement « ${name} » ? L'historique des ventes est conservé.`)) return;
-    const { error } = await createClient().from("products").delete().eq("id", id);
-    if (error) return toast(errMsg(error), "err");
+    const r = await deleteProductAction(id);
+    if (!r.ok) return toast(r.error, "err");
     setProduct(null);
     done("Produit supprimé");
   }
@@ -92,18 +90,17 @@ export function ReglagesClient({ products, grades, tiers }: { products: Product[
     if (!grade) return;
     setBusy(true);
     const { id, ...g } = grade;
-    const sb = createClient();
-    const { error } = id ? await sb.from("grades").update(g).eq("id", id) : await sb.from("grades").insert(g);
+    const r = await saveGradeAction(id, g);
     setBusy(false);
-    if (error) return toast(errMsg(error), "err");
+    if (!r.ok) return toast(r.error, "err");
     setGrade(null);
     done(id ? "Grade modifié" : "Grade ajouté");
   }
 
   async function deleteGrade(id: string, name: string) {
     if (!confirm(`Supprimer le grade « ${name} » ? Les employés concernés n'auront plus d'accès tant qu'un autre grade ne leur est pas attribué.`)) return;
-    const { error } = await createClient().from("grades").delete().eq("id", id);
-    if (error) return toast(errMsg(error), "err");
+    const r = await deleteGradeAction(id);
+    if (!r.ok) return toast(r.error, "err");
     setGrade(null);
     done("Grade supprimé");
   }
@@ -113,13 +110,9 @@ export function ReglagesClient({ products, grades, tiers }: { products: Product[
     e.preventDefault();
     if (!tier) return;
     setBusy(true);
-    const { tier: key, ...t } = tier;
-    const { error } = await createClient()
-      .from("member_tiers")
-      .update({ ...t, perks: t.perks.map((s) => s.trim()).filter(Boolean) })
-      .eq("tier", key);
+    const r = await saveTierAction(tier);
     setBusy(false);
-    if (error) return toast(errMsg(error), "err");
+    if (!r.ok) return toast(r.error, "err");
     setTier(null);
     done(`Carte ${tier.label} mise à jour`);
   }

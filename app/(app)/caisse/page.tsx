@@ -1,5 +1,5 @@
 import { requireLevel } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/supabase/admin";
 import type { MemberCard, MemberTier, Partner, Product } from "@/lib/types";
 import { CaisseClient } from "./CaisseClient";
 
@@ -7,7 +7,7 @@ export const metadata = { title: "Caisse" };
 
 export default async function CaissePage() {
   const me = await requireLevel(1);
-  const supabase = await createClient();
+  const supabase = db();
   const today = new Date().toISOString().slice(0, 10);
   const [products, cards, tiers, partners] = await Promise.all([
     supabase.from("products").select("*").eq("active", true).order("sort"),

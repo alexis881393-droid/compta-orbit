@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { OrbitMark } from "@/components/Logo";
 import { needsSetup } from "@/lib/bootstrap";
+import { getMe } from "@/lib/auth";
 import { LoginForm } from "./LoginForm";
 
 export const metadata = { title: "Connexion" };
@@ -8,6 +9,8 @@ export const metadata = { title: "Connexion" };
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ inactif?: string }> }) {
   const { inactif } = await searchParams;
   if (await needsSetup()) redirect("/setup");
+  const me = await getMe();
+  if (me && me.level >= 1) redirect("/caisse");
   return (
     <main className="relative grid min-h-[100dvh] place-items-center overflow-hidden px-4 py-10">
       <div

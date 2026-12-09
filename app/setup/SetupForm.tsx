@@ -13,7 +13,7 @@ export function SetupForm() {
       </div>
       <div>
         <label htmlFor="username" className="label">Pseudo (connexion)</label>
-        <input id="username" name="username" className="field" required autoCapitalize="none" pattern="[a-z0-9._\-]{3,32}" placeholder="ex. direction" />
+        <input id="username" name="username" className="field" required autoCapitalize="none" pattern="[a-z0-9._\-]{2,32}" placeholder="ex. direction" />
       </div>
       <div>
         <label htmlFor="password" className="label">Mot de passe</label>

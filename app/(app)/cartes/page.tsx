@@ -1,5 +1,5 @@
 import { requireLevel } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/supabase/admin";
 import type { MemberTier } from "@/lib/types";
 import { CartesClient } from "./CartesClient";
 
@@ -7,7 +7,7 @@ export const metadata = { title: "Cartes membres" };
 
 export default async function CartesPage() {
   const me = await requireLevel(1);
-  const supabase = await createClient();
+  const supabase = db();
   const [tiers, staff] = await Promise.all([
     supabase.from("member_tiers").select("*").order("sort"),
     supabase.from("profiles").select("id, full_name"),

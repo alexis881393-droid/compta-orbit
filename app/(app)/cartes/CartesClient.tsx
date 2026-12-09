@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, MagnifyingGlass, Diamond } from "@phosphor-icons/react";
-import { createClient } from "@/lib/supabase/client";
+import { createCard, listCards, renewCard, setCardStatus } from "./actions";
 import { PAYMENTS } from "@/lib/catalog";
-import { dateFr, errMsg, money, num, toInputDate } from "@/lib/format";
+import { dateFr, money, num, toInputDate } from "@/lib/format";
 import type { Me, MemberCard, MemberTier, Payment, TierKey } from "@/lib/types";
 import { Badge, Button, Empty, Field, Modal, PageHeader, Segmented, cx, useToast } from "@/components/ui";
 import { MemberCardVisual } from "@/components/product/MemberCardVisual";
@@ -25,9 +25,9 @@ export function CartesClient({ me, tiers, staff }: { me: Me; tiers: MemberTier[]
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const { data, error } = await createClient().from("member_cards").select("*").order("created_at", { ascending: false });
-    if (error) toast(errMsg(error), "err");
-    setCards((data ?? []) as MemberCard[]);
+    const r = await listCards();
+    if (!r.ok) toast(r.error, "err");
+    setCards(r.ok ? r.data : []);
     setLoading(false);
   }, [toast]);
   useEffect(() => {
@@ -56,16 +56,9 @@ export function CartesClient({ me, tiers, staff }: { me: Me; tiers: MemberTier[]
     e.preventDefault();
     if (!form) return;
     setBusy(true);
-    const { error } = await createClient().rpc("create_member_card", {
-      p_holder: form.holder,
-      p_phone: form.phone,
-      p_tier: form.tier,
-      p_score: form.score,
-      p_payment: form.payment,
-      p_note: form.note,
-    });
+    const r = await createCard(form);
     setBusy(false);
-    if (error) return toast(errMsg(error), "err");
+    if (!r.ok) return toast(r.error, "err");
     toast(`Carte ${formTier?.label} créée · ${money(formTier?.price)} encaissés`);
     setForm(null);
     load();
@@ -74,9 +67,9 @@ export function CartesClient({ me, tiers, staff }: { me: Me; tiers: MemberTier[]
   async function doRenew() {
     if (!renew) return;
     setBusy(true);
-    const { error } = await createClient().rpc("renew_member_card", { p_id: renew.id, p_payment: renewPay });
+    const r = await renewCard(renew.id, renewPay);
     setBusy(false);
-    if (error) return toast(errMsg(error), "err");
+    if (!r.ok) return toast(r.error, "err");
     toast(`Carte renouvelée · ${money(tierOf(renew.tier).price)} encaissés`);
     setRenew(null);
     load();
@@ -84,8 +77,8 @@ export function CartesClient({ me, tiers, staff }: { me: Me; tiers: MemberTier[]
 
   async function toggleSuspend(c: MemberCard) {
     const status = c.status === "active" ? "suspendue" : "active";
-    const { error } = await createClient().from("member_cards").update({ status }).eq("id", c.id);
-    if (error) return toast(errMsg(error), "err");
+    const r = await setCardStatus(c.id, status);
+    if (!r.ok) return toast(r.error, "err");
     toast(status === "suspendue" ? "Carte suspendue" : "Carte réactivée");
     load();
   }
