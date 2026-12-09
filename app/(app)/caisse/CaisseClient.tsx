@@ -141,11 +141,11 @@ export function CaisseClient({
         </div>
         <div className="flex items-center gap-4 rounded-full border border-gold/25 bg-coal/70 px-4 py-2 text-xs sm:ml-auto">
           <span className="text-ash">
-            Mon chiffre semaine <span className="ml-1 font-display text-[12px] tracking-wider text-bone">{money(day.weekRevenue)}</span>
+            Mon chiffre <span className="ml-1 font-display text-[12px] tracking-wider text-bone">{money(day.weekRevenue)}</span>
           </span>
           <span className="h-3.5 w-px bg-line" />
           <span className="text-ash">
-            Mon salaire semaine <span className="ml-1 font-display text-[12px] tracking-wider text-gilded">{money(day.weekSalary)}</span>
+            Mon salaire <span className="ml-1 font-display text-[12px] tracking-wider text-gilded">{money(day.weekSalary)}</span>
           </span>
         </div>
         <div className="flex w-full flex-wrap gap-1.5">
