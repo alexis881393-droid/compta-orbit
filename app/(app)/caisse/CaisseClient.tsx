@@ -1,0 +1,376 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Minus, Plus, Trash, MagnifyingGlass, CheckCircle } from "@phosphor-icons/react";
+import { createClient } from "@/lib/supabase/client";
+import { CATEGORIES, PAYMENTS } from "@/lib/catalog";
+import { errMsg, money, startOfDay } from "@/lib/format";
+import type { Category, Me, MemberCard, MemberTier, Partner, Payment, Product } from "@/lib/types";
+import { Badge, Button, Field, PageHeader, Panel, Segmented, cx, useToast } from "@/components/ui";
+import { ProductMedia } from "@/components/product/ProductMedia";
+
+type Line = { product: Product; qty: number; customPrice: number | null };
+
+const unitSuffix = (p: Product) => (p.pricing === "minute" ? " / min" : "");
+
+export function CaisseClient({
+  me,
+  products,
+  cards,
+  tiers,
+  partners,
+}: {
+  me: Me;
+  products: Product[];
+  cards: MemberCard[];
+  tiers: MemberTier[];
+  partners: Partner[];
+}) {
+  const router = useRouter();
+  const toast = useToast();
+  const [cat, setCat] = useState<Category | "all">("all");
+  const [q, setQ] = useState("");
+  const [lines, setLines] = useState<Line[]>([]);
+  const [memberId, setMemberId] = useState("");
+  const [partnerId, setPartnerId] = useState("");
+  const [customer, setCustomer] = useState("");
+  const [note, setNote] = useState("");
+  const [payment, setPayment] = useState<Payment>("especes");
+  const [pending, setPending] = useState(false);
+  const [day, setDay] = useState({ count: 0, total: 0 });
+
+  const loadDay = async () => {
+    const { data } = await createClient()
+      .from("sales")
+      .select("total")
+      .eq("employee_id", me.id)
+      .eq("voided", false)
+      .gte("created_at", startOfDay(new Date()).toISOString());
+    const rows = (data ?? []) as { total: number }[];
+    setDay({ count: rows.length, total: rows.reduce((s, r) => s + Number(r.total), 0) });
+  };
+  useEffect(() => {
+    loadDay();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const member = cards.find((c) => c.id === memberId);
+  const memberPct = member ? Number(tiers.find((t) => t.tier === member.tier)?.bar_discount_pct ?? 0) : 0;
+  const partnerPct = Number(partners.find((p) => p.id === partnerId)?.discount_pct ?? 0);
+
+  const visibleCats = CATEGORIES.filter((c) => products.some((p) => p.category === c.key));
+  const filtered = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return products.filter(
+      (p) =>
+        (cat === "all" || p.category === cat) &&
+        (!s || p.name.toLowerCase().includes(s) || (p.description ?? "").toLowerCase().includes(s)),
+    );
+  }, [products, cat, q]);
+
+  const qtyInCart = (id: string) => lines.find((l) => l.product.id === id)?.qty ?? 0;
+
+  function add(p: Product) {
+    setLines((ls) => {
+      const i = ls.findIndex((l) => l.product.id === p.id);
+      if (i >= 0) {
+        if (p.pricing === "devis") return ls;
+        const step = p.pricing === "minute" ? 5 : 1;
+        return ls.map((l, j) => (j === i ? { ...l, qty: l.qty + step } : l));
+      }
+      return [...ls, { product: p, qty: p.pricing === "minute" ? Math.max(15, p.min_qty) : 1, customPrice: null }];
+    });
+  }
+  const setQty = (id: string, qty: number) =>
+    setLines((ls) => ls.map((l) => (l.product.id === id ? { ...l, qty: Math.max(0, qty) } : l)).filter((l) => l.qty > 0));
+  const setPrice = (id: string, v: number | null) =>
+    setLines((ls) => ls.map((l) => (l.product.id === id ? { ...l, customPrice: v } : l)));
+
+  const computed = lines.map((l) => {
+    const unit = l.product.pricing === "devis" ? (l.customPrice ?? 0) : Number(l.product.price);
+    const qty = l.product.pricing === "devis" ? 1 : l.qty;
+    const pct = Math.max(l.product.is_bar ? memberPct : 0, partnerPct);
+    const gross = unit * qty;
+    return { ...l, unit, gross, pct, net: Math.round(gross * (1 - pct / 100) * 100) / 100 };
+  });
+  const subtotal = computed.reduce((s, l) => s + l.gross, 0);
+  const total = computed.reduce((s, l) => s + l.net, 0);
+  const invalid = computed.find(
+    (l) =>
+      (l.product.pricing === "devis" && !(l.customPrice && l.customPrice > 0)) ||
+      (l.product.pricing !== "devis" && l.qty < l.product.min_qty),
+  );
+
+  function reset() {
+    setLines([]);
+    setMemberId("");
+    setPartnerId("");
+    setCustomer("");
+    setNote("");
+    setPayment("especes");
+  }
+
+  async function checkout() {
+    if (!lines.length || invalid) return;
+    setPending(true);
+    const { error } = await createClient().rpc("create_sale", {
+      p_items: lines.map((l) => ({ product_id: l.product.id, qty: l.qty, custom_price: l.customPrice })),
+      p_payment: payment,
+      p_member_id: memberId || null,
+      p_partner_id: partnerId || null,
+      p_customer: customer || null,
+      p_note: note || null,
+    });
+    setPending(false);
+    if (error) return toast(errMsg(error), "err");
+    toast(`Vente encaissée · ${money(total)}`);
+    reset();
+    loadDay();
+    router.refresh();
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="Caisse"
+        subtitle={`En service : ${me.full_name}. Touchez un produit pour l'ajouter au ticket.`}
+        actions={
+          <div className="flex items-center gap-6 rounded-full border border-line bg-coal/70 px-5 py-2.5 text-sm">
+            <span className="text-ash">
+              Mes ventes du jour <span className="ml-2 text-bone">{day.count}</span>
+            </span>
+            <span className="h-4 w-px bg-line" />
+            <span className="font-display text-[13px] tracking-wider text-gilded">{money(day.total)}</span>
+          </div>
+        }
+      />
+
+      <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_400px]">
+        {/* Produits */}
+        <section>
+          <div className="mb-8 flex flex-col gap-3 md:flex-row md:items-center">
+            <div className="flex flex-wrap gap-1.5">
+              {[{ key: "all" as const, label: "Toute la carte" }, ...visibleCats].map((c) => (
+                <button
+                  key={c.key}
+                  type="button"
+                  onClick={() => setCat(c.key)}
+                  className={cx(
+                    "rounded-full border px-3.5 py-1.5 text-xs transition-all duration-500 ease-orbit",
+                    cat === c.key ? "border-gold bg-gold text-ink" : "border-line text-ash hover:border-gold/40 hover:text-bone",
+                  )}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+            <div className="relative md:ml-auto md:w-60">
+              <MagnifyingGlass size={16} weight="light" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ash" />
+              <input className="field !rounded-full !pl-10" placeholder="Rechercher" value={q} onChange={(e) => setQ(e.target.value)} />
+            </div>
+          </div>
+
+          {(cat === "all" ? visibleCats : visibleCats.filter((c) => c.key === cat)).map((c) => {
+            const items = filtered.filter((p) => p.category === c.key);
+            if (!items.length) return null;
+            return (
+              <div key={c.key} className="mb-12">
+                <h2 className="rule-title mb-6">{c.label}</h2>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-4">
+                  {items.map((p) => {
+                    const inCart = qtyInCart(p.id);
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => add(p)}
+                        className={cx(
+                          "group relative flex flex-col items-center rounded-[1.4rem] border px-3 pb-5 pt-5 text-center transition-all duration-500 ease-orbit active:scale-[0.98]",
+                          inCart ? "border-gold/50 bg-gold/[0.06]" : "border-line/70 bg-coal/60 hover:border-gold/30 hover:bg-onyx",
+                        )}
+                      >
+                        {inCart > 0 && (
+                          <span className="absolute right-3 top-3 grid min-w-6 place-items-center rounded-full bg-crimson px-1.5 py-0.5 text-[11px] text-bone">
+                            {p.pricing === "minute" ? `${inCart}′` : inCart}
+                          </span>
+                        )}
+                        <ProductMedia product={p} size={92} className="transition-transform duration-700 ease-orbit group-hover:scale-[1.04]" />
+                        <p className="mt-4 font-display text-[11px] leading-snug tracking-[0.12em] text-gold-bright uppercase">{p.name}</p>
+                        <p className="mt-1.5 font-display text-[15px] tracking-wide text-crimson">
+                          {p.pricing === "devis" ? "Sur devis" : `${money(p.price)}${unitSuffix(p)}`}
+                        </p>
+                        {p.badges.length > 0 && (
+                          <div className="mt-2 flex flex-wrap justify-center gap-1">
+                            {p.badges.map((b) => (
+                              <Badge key={b} tone={b === "Sans alcool" ? "jade" : "crimson"}>{b}</Badge>
+                            ))}
+                          </div>
+                        )}
+                        {p.description && <p className="mt-2 line-clamp-2 text-[11px] leading-relaxed text-ash">{p.description}</p>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+          {!filtered.length && <p className="text-sm text-ash">Aucun produit ne correspond à « {q} ».</p>}
+        </section>
+
+        {/* Ticket */}
+        <aside id="ticket" className="xl:sticky xl:top-8 xl:self-start">
+          <Panel coreClassName="!p-0">
+            <div className="border-b border-line/70 px-6 pb-4 pt-6">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-sm tracking-[0.3em] text-gilded">TICKET</h2>
+                {lines.length > 0 && (
+                  <button type="button" onClick={reset} className="text-xs text-ash transition-colors hover:text-crimson">
+                    Vider
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="max-h-[38dvh] overflow-y-auto px-6 py-2">
+              {!computed.length && <p className="py-10 text-center text-sm text-ash">Le ticket est vide.</p>}
+              {computed.map((l) => (
+                <div key={l.product.id} className="border-b border-dashed border-line py-3.5 last:border-0">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm text-bone">{l.product.name}</p>
+                      <p className="text-xs text-ash">
+                        {l.product.pricing === "devis" ? "Montant du devis" : `${money(l.product.price)}${unitSuffix(l.product)}`}
+                        {l.pct > 0 && <span className="ml-2 text-jade">−{l.pct} %</span>}
+                      </p>
+                    </div>
+                    <p className="shrink-0 font-display text-[13px] text-gold-bright">{money(l.net)}</p>
+                  </div>
+                  <div className="mt-2.5 flex items-center gap-2">
+                    {l.product.pricing === "devis" ? (
+                      <input
+                        type="number"
+                        min={1}
+                        inputMode="numeric"
+                        className="field !py-1.5"
+                        placeholder="Montant N$"
+                        value={l.customPrice ?? ""}
+                        onChange={(e) => setPrice(l.product.id, e.target.value ? Number(e.target.value) : null)}
+                      />
+                    ) : l.product.pricing === "minute" ? (
+                      <label className="flex items-center gap-2 text-xs text-ash">
+                        <input
+                          type="number"
+                          min={l.product.min_qty}
+                          step={5}
+                          className="field !w-24 !py-1.5"
+                          value={l.qty}
+                          onChange={(e) => setQty(l.product.id, Number(e.target.value) || 1)}
+                        />
+                        minutes {l.qty < l.product.min_qty && <span className="text-crimson">(min. {l.product.min_qty})</span>}
+                      </label>
+                    ) : (
+                      <div className="flex items-center rounded-full border border-line">
+                        <button type="button" className="p-2 text-ash hover:text-bone" onClick={() => setQty(l.product.id, l.qty - 1)} aria-label="Retirer un">
+                          <Minus size={12} />
+                        </button>
+                        <span className="min-w-6 text-center text-sm tabular-nums">{l.qty}</span>
+                        <button type="button" className="p-2 text-ash hover:text-bone" onClick={() => setQty(l.product.id, l.qty + 1)} aria-label="Ajouter un">
+                          <Plus size={12} />
+                        </button>
+                      </div>
+                    )}
+                    <button type="button" className="ml-auto p-2 text-ash transition-colors hover:text-crimson" onClick={() => setQty(l.product.id, 0)} aria-label={`Retirer ${l.product.name}`}>
+                      <Trash size={15} weight="light" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="space-y-4 border-t border-line/70 px-6 py-5">
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Carte membre">
+                  <select className="field !py-2" value={memberId} onChange={(e) => setMemberId(e.target.value)}>
+                    <option value="">Aucune</option>
+                    {cards.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.holder_name} · {c.tier.toUpperCase()}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Partenaire">
+                  <select className="field !py-2" value={partnerId} onChange={(e) => setPartnerId(e.target.value)}>
+                    <option value="">Aucun</option>
+                    {partners.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                        {Number(p.discount_pct) > 0 ? ` (−${p.discount_pct} %)` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+              {member && <p className="-mt-1 text-xs text-jade">Remise {member.tier} : −{memberPct} % sur les boissons.</p>}
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Client">
+                  <input className="field !py-2" value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="Optionnel" />
+                </Field>
+                <Field label="Note">
+                  <input className="field !py-2" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optionnel" />
+                </Field>
+              </div>
+              <Segmented<Payment>
+                value={payment}
+                onChange={setPayment}
+                options={(Object.keys(PAYMENTS) as Payment[]).map((k) => ({ value: k, label: PAYMENTS[k] }))}
+                className="w-full [&>button]:flex-1"
+              />
+            </div>
+
+            <div className="rounded-b-[calc(1.4rem-5px)] border-t border-gold/20 bg-gradient-to-b from-gold/[0.05] to-transparent px-6 pb-6 pt-5">
+              <div className="space-y-1.5 text-sm">
+                <div className="flex justify-between text-ash">
+                  <span>Sous-total</span>
+                  <span className="tabular-nums">{money(subtotal)}</span>
+                </div>
+                {subtotal - total > 0 && (
+                  <div className="flex justify-between text-jade">
+                    <span>Remises</span>
+                    <span className="tabular-nums">−{money(subtotal - total)}</span>
+                  </div>
+                )}
+              </div>
+              <div className="mt-4 flex items-end justify-between">
+                <span className="text-[11px] tracking-[0.3em] text-ash">TOTAL</span>
+                <span className="font-display text-3xl tracking-wide text-gilded">{money(total)}</span>
+              </div>
+              {invalid && (
+                <p className="mt-3 text-xs text-crimson">
+                  {invalid.product.pricing === "devis"
+                    ? `${invalid.product.name} : indiquez le montant du devis.`
+                    : `${invalid.product.name} : minimum ${invalid.product.min_qty}.`}
+                </p>
+              )}
+              <Button className="mt-5 w-full !py-3.5" disabled={!lines.length || !!invalid || pending} onClick={checkout} icon={<CheckCircle size={16} />}>
+                {pending ? "Encaissement…" : `Encaisser ${lines.length ? money(total) : ""}`}
+              </Button>
+            </div>
+          </Panel>
+        </aside>
+      </div>
+
+      {/* Raccourci mobile vers le ticket */}
+      {lines.length > 0 && (
+        <a
+          href="#ticket"
+          className="fixed bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-4 rounded-full border border-gold/40 bg-coal/95 px-5 py-3 text-sm shadow-[0_20px_50px_-15px_rgba(0,0,0,0.9)] xl:hidden"
+        >
+          <span className="text-ash">{lines.length} article{lines.length > 1 ? "s" : ""}</span>
+          <span className="font-display tracking-wider text-gilded">{money(total)}</span>
+        </a>
+      )}
+    </>
+  );
+}
