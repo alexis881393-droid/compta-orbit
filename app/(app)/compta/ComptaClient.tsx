@@ -105,17 +105,17 @@ export function ComptaClient() {
     const y0 = toInputDate(new Date(now.getFullYear(), now.getMonth() - 11, 1));
     const y1 = toInputDate(new Date(now.getFullYear(), now.getMonth() + 1, 0));
     const yr = isoRange(y0, y1);
-    const [cur, yearRes] = await Promise.all([
-      ledgerData({ gteIso: r.gte, lteIso: r.lte, from: range.from, to: range.to }),
-      ledgerData({ gteIso: yr.gte, lteIso: yr.lte, from: y0, to: y1 }),
-    ]);
-    if (!cur.ok) toast(cur.error, "err");
-    if (cur.ok) {
-      setSales(cur.data.sales);
-      setCharges(cur.data.charges);
-      setSalaries(cur.data.salaries);
+    const res = await ledgerData(
+      { gteIso: r.gte, lteIso: r.lte, from: range.from, to: range.to },
+      { gteIso: yr.gte, lteIso: yr.lte, from: y0, to: y1 },
+    );
+    if (!res.ok) toast(res.error, "err");
+    else {
+      setSales(res.data.cur.sales);
+      setCharges(res.data.cur.charges);
+      setSalaries(res.data.cur.salaries);
+      setYear(res.data.year);
     }
-    if (yearRes.ok) setYear(yearRes.data);
     setLoading(false);
   }, [range, toast]);
   useEffect(() => {
