@@ -9,8 +9,15 @@ import { addDays, money, startOfDay } from "@/lib/format";
 import type { Category, Me, MemberCard, MemberTier, Partner, Product } from "@/lib/types";
 import { Button, Field, Panel, cx, useToast } from "@/components/ui";
 import { ProductMedia } from "@/components/product/ProductMedia";
+import { SearchSelect } from "@/components/SearchSelect";
 
 type Line = { product: Product; qty: number; customPrice: number | null };
+
+const TIER_TONE: Record<string, string> = {
+  silver: "border-[#c9ccd1]/40 text-[#d7dade]",
+  gold: "border-gold/50 text-gold",
+  black: "border-crimson/50 text-crimson",
+};
 
 const unitSuffix = (p: Product) => (p.pricing === "minute" ? " / min" : "");
 
@@ -287,25 +294,41 @@ export function CaisseClient({
             <div className="space-y-3 border-t border-line/70 px-5 py-4">
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Carte membre">
-                  <select className="field !py-2" value={memberId} onChange={(e) => setMemberId(e.target.value)}>
-                    <option value="">Aucune</option>
-                    {cards.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.holder_name} · {c.tier.toUpperCase()}
-                      </option>
-                    ))}
-                  </select>
+                  <SearchSelect
+                    ariaLabel="Carte membre"
+                    value={memberId}
+                    onChange={setMemberId}
+                    emptyLabel="Aucune"
+                    placeholder="Nom, n° de carte, téléphone…"
+                    options={cards.map((c) => ({
+                      value: c.id,
+                      label: c.holder_name,
+                      keywords: `${c.number} ${c.phone ?? ""} ${c.tier}`,
+                      meta: (
+                        <span className={cx("shrink-0 rounded-full border px-2 py-0.5 font-display text-[8px] tracking-[0.2em] uppercase", TIER_TONE[c.tier])}>
+                          {c.tier}
+                        </span>
+                      ),
+                    }))}
+                  />
                 </Field>
                 <Field label="Partenaire">
-                  <select className="field !py-2" value={partnerId} onChange={(e) => setPartnerId(e.target.value)}>
-                    <option value="">Aucun</option>
-                    {partners.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                        {Number(p.discount_pct) > 0 ? ` (−${p.discount_pct} %)` : ""}
-                      </option>
-                    ))}
-                  </select>
+                  <SearchSelect
+                    ariaLabel="Partenaire"
+                    value={partnerId}
+                    onChange={setPartnerId}
+                    emptyLabel="Aucun"
+                    placeholder="Nom du partenaire…"
+                    options={partners.map((p) => ({
+                      value: p.id,
+                      label: p.name,
+                      keywords: `${p.kind} ${p.contact_name ?? ""}`,
+                      meta:
+                        Number(p.discount_pct) > 0 ? (
+                          <span className="shrink-0 text-xs tabular-nums text-jade">−{Number(p.discount_pct)} %</span>
+                        ) : undefined,
+                    }))}
+                  />
                 </Field>
               </div>
               {member && <p className="-mt-1 text-xs text-jade">Remise {member.tier} : −{memberPct} % sur les boissons.</p>}
