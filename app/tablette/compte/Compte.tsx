@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { LS_CLIENT, mayResume, readToken, storeToken } from "@/lib/session-bridge";
 import { SignOut } from "@phosphor-icons/react";
-import { cancelMyReservation, login, logout, signup, type MyReservation } from "../actions";
+import { cancelMyReservation, checkClient, login, logout, signup, type MyReservation } from "../actions";
 import { RESA_STATUS } from "@/lib/catalog";
 import { dateFr, money, timeFr } from "@/lib/format";
 import type { Client } from "@/lib/types";
@@ -16,6 +17,20 @@ export function Compte({ client, reservations }: { client: Client | null; reserv
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [form, setForm] = useState({ full_name: "", phone: "", password: "" });
   const [busy, setBusy] = useState(false);
+  const [resuming, setResuming] = useState(false);
+
+  // Navigateur en jeu : le cookie peut être perdu, mais le jeton gardé ici rouvre la session
+  useEffect(() => {
+    if (client || !readToken(LS_CLIENT) || !mayResume(LS_CLIENT)) return;
+    setResuming(true);
+    checkClient()
+      .then((ok) => {
+        if (ok) return router.refresh();
+        storeToken(LS_CLIENT, null);
+        setResuming(false);
+      })
+      .catch(() => setResuming(false));
+  }, [client, router]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -23,9 +38,9 @@ export function Compte({ client, reservations }: { client: Client | null; reserv
     try {
       const r = mode === "login" ? await login({ phone: form.phone, password: form.password }) : await signup(form);
       if (!r.ok) return toast(r.error, "err");
+      storeToken(LS_CLIENT, r.data);
       toast(mode === "login" ? "Bon retour à L'Orbit" : "Bienvenue à L'Orbit");
-      // Rechargement complet : la tablette s'ouvre avec la session du client
-      window.location.assign("/tablette");
+      router.refresh();
     } catch {
       toast("Le serveur ne répond pas. Réessayez dans un instant.", "err");
     } finally {
@@ -39,6 +54,8 @@ export function Compte({ client, reservations }: { client: Client | null; reserv
     if (!res.ok) return toast(res.error, "err");
     router.refresh();
   }
+
+  if (!client && resuming) return <p className="py-24 text-center text-sm text-ash">Reprise de votre session…</p>;
 
   if (!client) {
     return (
@@ -99,7 +116,7 @@ export function Compte({ client, reservations }: { client: Client | null; reserv
           <h1 className="font-display text-[26px] tracking-[0.22em] text-gilded uppercase md:text-[34px]">{client.full_name}</h1>
           <p className="mt-2 text-sm text-ash">{client.phone}</p>
         </div>
-        <form action={logout}>
+        <form action={logout} onSubmit={() => storeToken(LS_CLIENT, null)}>
           <Button type="submit" variant="ghost" icon={<SignOut size={14} />}>Se déconnecter</Button>
         </form>
       </header>

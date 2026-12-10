@@ -1,30 +1,39 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { db } from "@/lib/supabase/admin";
+import { getMe } from "@/lib/auth";
 import { needsSetup } from "@/lib/bootstrap";
 import { hashPassword, setSession, verifyPassword } from "@/lib/session";
 
 const USERNAME = /^[a-z0-9._-]{2,32}$/;
 
-export async function login(_: string | null, form: FormData): Promise<string | null> {
+export type LoginState = { error: string | null; token: string | null };
+const no = (error: string): LoginState => ({ error, token: null });
+
+export async function login(_: LoginState, form: FormData): Promise<LoginState> {
   const username = String(form.get("username") ?? "").trim().toLowerCase();
   const password = String(form.get("password") ?? "");
-  if (!username || !password) return "Pseudo et mot de passe requis.";
+  if (!username || !password) return no("Pseudo et mot de passe requis.");
 
   const { data, error } = await db()
     .from("profiles")
     .select("id, password_hash, active, grade_id")
     .eq("username", username)
     .maybeSingle();
-  if (error) return "Base de données injoignable.";
-  if (!data || !verifyPassword(password, data.password_hash)) return "Pseudo ou mot de passe incorrect.";
-  if (!data.active && !data.grade_id) return "Votre compte est en attente d'activation par la Direction.";
-  if (!data.active) return "Votre accès a été coupé. Contactez la Direction.";
-  if (!data.grade_id) return "Ce compte n'a pas encore de grade. Contactez la Direction.";
+  if (error) return no("Base de données injoignable.");
+  if (!data || !verifyPassword(password, data.password_hash)) return no("Pseudo ou mot de passe incorrect.");
+  if (!data.active && !data.grade_id) return no("Votre compte est en attente d'activation par la Direction.");
+  if (!data.active) return no("Votre accès a été coupé. Contactez la Direction.");
+  if (!data.grade_id) return no("Ce compte n'a pas encore de grade. Contactez la Direction.");
 
-  await setSession(data.id);
-  redirect("/");
+  // Le navigateur garde aussi le jeton : en jeu, le cookie peut être bloqué
+  return { error: null, token: await setSession(data.id) };
+}
+
+/** Le jeton gardé dans le navigateur (envoyé en en-tête) ouvre-t-il encore une session valide ? */
+export async function checkSession(): Promise<boolean> {
+  const me = await getMe();
+  return !!me && me.level >= 1;
 }
 
 export type SignupState = { error: string | null; done: boolean };

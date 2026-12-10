@@ -1,13 +1,36 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { login, signup } from "./actions";
+import { useActionState, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { LS_STAFF, mayResume, readToken, storeToken } from "@/lib/session-bridge";
+import { checkSession, login, signup } from "./actions";
 
 const SUBMIT =
   "group relative mt-2 flex w-full items-center justify-center gap-3 rounded-full bg-gold px-6 py-3.5 font-display text-[12px] tracking-[0.3em] text-ink transition-all duration-500 ease-orbit hover:bg-gold-bright active:scale-[0.98] disabled:opacity-60";
 
-export function LoginForm() {
+/** Page de retour après connexion : chemin interne uniquement. */
+const safeNext = (next: string | undefined) => (next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
+
+export function LoginForm({ next, signedOut }: { next?: string; signedOut: boolean }) {
+  const router = useRouter();
   const [tab, setTab] = useState<"login" | "signup">("login");
+  const [resuming, setResuming] = useState(false);
+
+  // Navigateur en jeu : le cookie peut être perdu, mais le jeton gardé ici rouvre la session
+  useEffect(() => {
+    if (signedOut) return storeToken(LS_STAFF, null);
+    if (!readToken(LS_STAFF) || !mayResume(LS_STAFF)) return;
+    setResuming(true);
+    checkSession()
+      .then((ok) => {
+        if (ok) return router.replace(safeNext(next));
+        storeToken(LS_STAFF, null);
+        setResuming(false);
+      })
+      .catch(() => setResuming(false));
+  }, [signedOut, next, router]);
+
+  if (resuming) return <p className="py-6 text-center text-sm text-ash">Reprise de votre session…</p>;
 
   return (
     <>
@@ -30,13 +53,18 @@ export function LoginForm() {
           </button>
         ))}
       </div>
-      {tab === "login" ? <Login /> : <Signup onDone={() => setTab("login")} />}
+      {tab === "login" ? <Login onToken={(t) => (storeToken(LS_STAFF, t), router.replace(safeNext(next)))} /> : <Signup onDone={() => setTab("login")} />}
     </>
   );
 }
 
-function Login() {
-  const [error, action, pending] = useActionState(login, null);
+function Login({ onToken }: { onToken: (token: string) => void }) {
+  const [state, action, pending] = useActionState(login, { error: null, token: null });
+  const error = state.error;
+  useEffect(() => {
+    if (state.token) onToken(state.token);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.token]);
   return (
     <form action={action} className="space-y-5">
       <div>
@@ -49,7 +77,7 @@ function Login() {
       </div>
       {error && <p className="text-sm text-crimson" role="alert">{error}</p>}
       <button type="submit" disabled={pending} className={SUBMIT}>
-        {pending ? "CONNEXION…" : "ENTRER EN SERVICE"}
+        {pending || state.token ? "CONNEXION…" : "ENTRER EN SERVICE"}
       </button>
     </form>
   );

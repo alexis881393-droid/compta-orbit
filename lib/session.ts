@@ -1,9 +1,22 @@
 import "server-only";
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 
-export const SESSION_COOKIE = "orbit_session";
+// Nom en « v2 » depuis le passage en SameSite=None : les anciens cookies Lax sont ignorés
+export const SESSION_COOKIE = "orbit_session2";
 const MAX_AGE = 60 * 60 * 24 * 30; // 30 jours
+
+/**
+ * En jeu, le site s'ouvre dans un cadre (iframe) d'une autre origine : un cookie
+ * SameSite=Lax n'y est jamais renvoyé et la session semble se perdre aussitôt.
+ * En production : SameSite=None + Secure, et Partitioned (CHIPS) pour les
+ * navigateurs Chromium qui bloquent les cookies tiers. En local (http) : Lax.
+ */
+export function cookieOpts() {
+  return process.env.NODE_ENV === "production"
+    ? ({ httpOnly: true, secure: true, sameSite: "none", partitioned: true, path: "/" } as const)
+    : ({ httpOnly: true, secure: false, sameSite: "lax", path: "/" } as const);
+}
 
 function secret() {
   const s = process.env.SESSION_SECRET ?? process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -13,25 +26,34 @@ function secret() {
 
 const sign = (v: string) => createHmac("sha256", secret()).update(v).digest("base64url");
 
-/** À appeler depuis une Server Action ou une Route Handler. */
-export async function setSession(employeeId: string) {
-  const payload = Buffer.from(JSON.stringify({ sub: employeeId, exp: Date.now() + MAX_AGE * 1000 })).toString("base64url");
-  (await cookies()).set(SESSION_COOKIE, `${payload}.${sign(payload)}`, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: MAX_AGE,
-  });
+/**
+ * En-têtes de secours : le navigateur en jeu bloque parfois les cookies, alors le
+ * jeton est aussi gardé dans le localStorage et renvoyé par fetch (voir SESSION_BRIDGE).
+ */
+export const SESSION_HEADER = "x-orbit-session";
+export const CLIENT_HEADER = "x-orbit-client";
+
+/** Jeton signé lu dans le cookie, sinon dans l'en-tête de secours. */
+async function rawToken(cookie: string, header: string) {
+  return (await cookies()).get(cookie)?.value || (await headers()).get(header) || null;
 }
 
+/** À appeler depuis une Server Action ou une Route Handler. Renvoie le jeton (à garder côté navigateur). */
+export async function setSession(employeeId: string) {
+  const payload = Buffer.from(JSON.stringify({ sub: employeeId, exp: Date.now() + MAX_AGE * 1000 })).toString("base64url");
+  const token = `${payload}.${sign(payload)}`;
+  (await cookies()).set(SESSION_COOKIE, token, { ...cookieOpts(), maxAge: MAX_AGE });
+  return token;
+}
+
+/** Un cookie partitionné ne s'efface qu'avec les mêmes attributs. */
 export async function clearSession() {
-  (await cookies()).delete(SESSION_COOKIE);
+  (await cookies()).set(SESSION_COOKIE, "", { ...cookieOpts(), maxAge: 0 });
 }
 
 /** Id de l'employé connecté, ou null si cookie absent, falsifié ou expiré. */
 export async function readSession(): Promise<string | null> {
-  const raw = (await cookies()).get(SESSION_COOKIE)?.value;
+  const raw = await rawToken(SESSION_COOKIE, SESSION_HEADER);
   if (!raw) return null;
   const [payload, sig] = raw.split(".");
   if (!payload || !sig) return null;
@@ -50,25 +72,21 @@ export async function readSession(): Promise<string | null> {
 // ---------------------------------------------------------------
 // Session client (tablette publique), cookie séparé de celle des employés
 // ---------------------------------------------------------------
-export const CLIENT_COOKIE = "orbit_client";
+export const CLIENT_COOKIE = "orbit_client2";
 
 export async function setClientSession(clientId: string) {
   const payload = Buffer.from(JSON.stringify({ sub: clientId, kind: "client", exp: Date.now() + MAX_AGE * 1000 })).toString("base64url");
-  (await cookies()).set(CLIENT_COOKIE, `${payload}.${sign(payload)}`, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: MAX_AGE,
-  });
+  const token = `${payload}.${sign(payload)}`;
+  (await cookies()).set(CLIENT_COOKIE, token, { ...cookieOpts(), maxAge: MAX_AGE });
+  return token;
 }
 
 export async function clearClientSession() {
-  (await cookies()).delete(CLIENT_COOKIE);
+  (await cookies()).set(CLIENT_COOKIE, "", { ...cookieOpts(), maxAge: 0 });
 }
 
 export async function readClientSession(): Promise<string | null> {
-  const raw = (await cookies()).get(CLIENT_COOKIE)?.value;
+  const raw = await rawToken(CLIENT_COOKIE, CLIENT_HEADER);
   if (!raw) return null;
   const [payload, sig] = raw.split(".");
   if (!payload || !sig) return null;

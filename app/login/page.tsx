@@ -6,8 +6,8 @@ import { LoginForm } from "./LoginForm";
 
 export const metadata = { title: "Connexion" };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ inactif?: string }> }) {
-  const { inactif } = await searchParams;
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ inactif?: string; out?: string; next?: string }> }) {
+  const { inactif, out, next } = await searchParams;
   if (await needsSetup()) redirect("/setup");
   const me = await getMe();
   if (me && me.level >= 1) redirect("/");
@@ -30,7 +30,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             Ce compte est désactivé, n&apos;a pas de grade, ou son grade n&apos;a accès à aucune page. Contactez la Direction.
           </p>
         )}
-        <LoginForm />
+        <LoginForm next={next} signedOut={!!(inactif || out)} />
       </div>
       <p className="absolute bottom-6 font-display text-[10px] tracking-[0.5em] text-gold/40">MORE THAN A CLUB</p>
     </main>

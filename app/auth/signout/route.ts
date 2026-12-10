@@ -1,11 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE } from "@/lib/session";
+import { SESSION_COOKIE, cookieOpts } from "@/lib/session";
 
 export async function GET(request: NextRequest) {
   const url = new URL("/login", request.url);
-  if (request.nextUrl.searchParams.has("inactif")) url.searchParams.set("inactif", "1");
+  // « out » : la page de connexion efface aussi le jeton gardé dans le navigateur
+  url.searchParams.set(request.nextUrl.searchParams.has("inactif") ? "inactif" : "out", "1");
   const res = NextResponse.redirect(url, 303);
-  res.cookies.delete(SESSION_COOKIE);
+  res.cookies.set(SESSION_COOKIE, "", { ...cookieOpts(), maxAge: 0 });
   return res;
 }
 

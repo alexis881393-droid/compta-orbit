@@ -54,8 +54,7 @@ export async function signup(input: { full_name: string; phone: string; password
     if (exists) throw new Error("Un compte existe déjà avec ce numéro : connectez-vous.");
     const { data, error } = await sb.from("clients").insert({ full_name, phone, password_hash: hashPassword(input.password) }).select("id").single();
     if (error) throw error;
-    await setClientSession(data.id);
-    return null;
+    return await setClientSession(data.id);
   });
 }
 
@@ -63,9 +62,13 @@ export async function login(input: { phone: string; password: string }) {
   return run(async () => {
     const { data } = await db().from("clients").select("id, password_hash").eq("phone", cleanPhone(input.phone)).maybeSingle();
     if (!data || !verifyPassword(input.password, data.password_hash)) throw new Error("Numéro ou mot de passe incorrect.");
-    await setClientSession(data.id);
-    return null;
+    return await setClientSession(data.id);
   });
+}
+
+/** Le jeton client gardé dans le navigateur est-il encore valide ? */
+export async function checkClient(): Promise<boolean> {
+  return !!(await getClient());
 }
 
 export async function logout() {
