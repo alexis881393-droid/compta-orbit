@@ -47,6 +47,7 @@ const GROUPS = [
 const NOTIF_TEXT: Record<string, string> = {
   "/reservations": "Nouvelle demande de réservation",
   "/cartes": "Nouvelle demande de carte membre",
+  "/equipe": "Nouveau compte employé à activer",
 };
 
 /** Surveille les demandes de la tablette publique toutes les 20 s et prévient l'équipe. */

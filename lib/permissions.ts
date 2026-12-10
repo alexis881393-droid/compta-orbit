@@ -86,8 +86,9 @@ export const PERMISSIONS = [
   // Équipe
   { key: "equipe", label: "Voir l'équipe", page: "equipe", href: "/equipe" },
   { key: "equipe_creer", label: "Créer un compte employé", page: "equipe" },
-  { key: "equipe_modifier", label: "Modifier un employé (nom, grade, score, statut)", page: "equipe" },
+  { key: "equipe_modifier", label: "Modifier un employé (nom, grade, score)", page: "equipe" },
   { key: "equipe_mdp", label: "Changer le mot de passe d'un employé", page: "equipe" },
+  { key: "equipe_acces", label: "Activer les comptes créés par les employés et couper ou rétablir les accès", page: "equipe" },
 
   // Réglages
   { key: "reglages", label: "Ouvrir les réglages", page: "reglages", href: "/reglages" },

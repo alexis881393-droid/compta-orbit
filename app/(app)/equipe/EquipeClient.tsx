@@ -2,13 +2,13 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Key } from "@phosphor-icons/react";
+import { Plus, Key, LockSimple, LockSimpleOpen, UserPlus } from "@phosphor-icons/react";
 import { pageCount } from "@/lib/permissions";
 import { dateFr, money, num } from "@/lib/format";
 import type { Grade, Profile } from "@/lib/types";
 import { bracketOf, weeklySalary } from "@/lib/payroll";
 import { Badge, Button, Empty, Field, Modal, PageHeader, Stat, useToast } from "@/components/ui";
-import { createEmployee, resetPassword, updateEmployee } from "./actions";
+import { activateEmployee, createEmployee, rejectSignup, resetPassword, setAccess, updateEmployee } from "./actions";
 
 export function EquipeClient({
   meId,
@@ -20,7 +20,7 @@ export function EquipeClient({
 }: {
   meId: string;
   meIsAdmin: boolean;
-  rights: { create: boolean; edit: boolean; pwd: boolean };
+  rights: { create: boolean; edit: boolean; pwd: boolean; access: boolean };
   profiles: Profile[];
   grades: Grade[];
   revenue: Record<string, number>;
@@ -32,12 +32,42 @@ export function EquipeClient({
   const [editing, setEditing] = useState<Profile | null>(null);
   const [pwdFor, setPwdFor] = useState<{ p: Profile; password: string } | null>(null);
   const [created, setCreated] = useState<{ username: string; password: string } | null>(null);
+  const [activating, setActivating] = useState<{ p: Profile; grade_id: string; social_score: number } | null>(null);
+  const [confirm, setConfirm] = useState<{ kind: "cut" | "restore" | "reject"; p: Profile } | null>(null);
 
   const gradeOf = (id: string | null) => grades.find((g) => g.id === id);
   // Le grade Admin ne peut être donné que par un admin
   const assignable = grades.filter((g) => meIsAdmin || !g.is_admin);
   const locked = (p: Profile) => !meIsAdmin && !!gradeOf(p.grade_id)?.is_admin;
   const active = profiles.filter((p) => p.active);
+  // Inscrit lui-même et jamais activé : ni accès ni grade
+  const isPending = (p: Profile) => !p.active && !p.grade_id;
+  const waiting = profiles.filter(isPending);
+  const staff = profiles.filter((p) => !isPending(p));
+
+  function submitActivate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activating) return;
+    start(async () => {
+      const r = await activateEmployee({ id: activating.p.id, grade_id: activating.grade_id, social_score: activating.social_score });
+      if (!r.ok) return toast(r.error, "err");
+      toast(`Accès ouvert pour ${activating.p.full_name}`);
+      setActivating(null);
+      router.refresh();
+    });
+  }
+
+  function runConfirm() {
+    if (!confirm) return;
+    const { kind, p } = confirm;
+    start(async () => {
+      const r = kind === "reject" ? await rejectSignup(p.id) : await setAccess(p.id, kind === "restore");
+      if (!r.ok) return toast(r.error, "err");
+      toast(kind === "reject" ? "Inscription refusée" : kind === "cut" ? `Accès coupé pour ${p.full_name}` : `Accès rétabli pour ${p.full_name}`);
+      setConfirm(null);
+      router.refresh();
+    });
+  }
 
   function submitCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -59,7 +89,6 @@ export function EquipeClient({
         id: editing.id,
         full_name: editing.full_name,
         grade_id: editing.grade_id,
-        active: editing.active,
         social_score: editing.social_score,
       });
       if (!r.ok) return toast(r.error, "err");
@@ -103,8 +132,40 @@ export function EquipeClient({
         <Stat label="CA de l'équipe ce mois" value={money(Object.values(revenue).reduce((a, b) => a + b, 0))} />
       </div>
 
+      {rights.access && waiting.length > 0 && (
+        <section className="mb-14">
+          <h2 className="rule-title mb-6">Comptes à activer</h2>
+          <div className="grid gap-3 md:grid-cols-2">
+            {waiting.map((p) => (
+              <div key={p.id} className="flex flex-wrap items-center gap-4 rounded-2xl border border-gold/40 bg-gold/[0.05] p-4">
+                <span className="grid size-10 place-items-center rounded-full border border-gold/50 text-gold">
+                  <UserPlus size={18} weight="light" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-bone">{p.full_name}</p>
+                  <p className="text-xs text-ash">
+                    <span className="font-display text-[11px]">{p.username}</span> · inscrit le {dateFr(p.created_at)}
+                  </p>
+                </div>
+                <div className="flex gap-1">
+                  <Button size="sm" variant="ghost" onClick={() => setConfirm({ kind: "reject", p })}>
+                    Refuser
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => setActivating({ p, grade_id: (assignable.find((g) => !g.is_admin) ?? assignable[0])?.id ?? "", social_score: 0 })}
+                  >
+                    Activer
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       <h2 className="rule-title mb-6">Effectif</h2>
-      {!profiles.length ? (
+      {!staff.length ? (
         <Empty title="Aucun employé" />
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-line/70 bg-coal/50">
@@ -123,7 +184,7 @@ export function EquipeClient({
               </tr>
             </thead>
             <tbody>
-              {profiles.map((p) => {
+              {staff.map((p) => {
                 const g = gradeOf(p.grade_id);
                 return (
                   <tr key={p.id} className={p.active ? "" : "opacity-50"}>
@@ -164,12 +225,23 @@ export function EquipeClient({
                     </td>
                     <td className="text-ash">{dateFr(p.hired_at)}</td>
                     <td className="text-right font-display text-[12px] text-gold-bright">{money(revenue[p.id] ?? 0)}</td>
-                    <td>{p.active ? <Badge tone="jade">Actif</Badge> : <Badge tone="crimson">Désactivé</Badge>}</td>
+                    <td>{p.active ? <Badge tone="jade">Actif</Badge> : <Badge tone="crimson">Accès coupé</Badge>}</td>
                     <td>
                       <div className="flex justify-end gap-1">
                         {rights.edit && (
                           <Button size="sm" variant="ghost" disabled={locked(p)} title={locked(p) ? "Compte admin : modifiable par un admin uniquement" : undefined} onClick={() => setEditing({ ...p })}>
                             Modifier
+                          </Button>
+                        )}
+                        {rights.access && p.id !== meId && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={locked(p)}
+                            onClick={() => setConfirm({ kind: p.active ? "cut" : "restore", p })}
+                            title={locked(p) ? "Compte admin : modifiable par un admin uniquement" : p.active ? "Couper l'accès" : "Rétablir l'accès"}
+                          >
+                            {p.active ? <LockSimple size={14} weight="light" /> : <LockSimpleOpen size={14} weight="light" />}
                           </Button>
                         )}
                         {rights.pwd && (
@@ -260,17 +332,62 @@ export function EquipeClient({
               </select>
             </Field>
             <ScoreField value={editing.social_score} onChange={(social_score) => setEditing({ ...editing, social_score })} />
-            <Field label="Statut" className="sm:col-span-2" hint="Un compte désactivé ne peut plus se connecter. Son historique est conservé.">
-              <select className="field" value={editing.active ? "1" : "0"} onChange={(e) => setEditing({ ...editing, active: e.target.value === "1" })}>
-                <option value="1">Actif</option>
-                <option value="0">Désactivé</option>
-              </select>
-            </Field>
             <div className="flex justify-end gap-3 sm:col-span-2">
               <Button type="button" variant="ghost" onClick={() => setEditing(null)}>Fermer</Button>
               <Button type="submit" disabled={pending}>Enregistrer</Button>
             </div>
           </form>
+        )}
+      </Modal>
+
+      {/* Activation d'un compte inscrit */}
+      <Modal open={!!activating} onClose={() => setActivating(null)} title="Activer le compte">
+        {activating && (
+          <form onSubmit={submitActivate} className="grid gap-4 sm:grid-cols-2">
+            <p className="text-sm text-ash sm:col-span-2">
+              {activating.p.full_name} (<span className="font-display text-[11px]">{activating.p.username}</span>) pourra se connecter dès l&apos;activation, avec les droits du grade choisi.
+            </p>
+            <Field label="Grade">
+              <select className="field" required value={activating.grade_id} onChange={(e) => setActivating({ ...activating, grade_id: e.target.value })}>
+                {!assignable.length && <option value="">Créez d&apos;abord un grade dans Réglages</option>}
+                {assignable.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <ScoreField value={activating.social_score} onChange={(social_score) => setActivating({ ...activating, social_score })} />
+            <div className="flex justify-end gap-3 sm:col-span-2">
+              <Button type="button" variant="ghost" onClick={() => setActivating(null)}>Fermer</Button>
+              <Button type="submit" disabled={pending || !activating.grade_id}>{pending ? "Activation…" : "Activer le compte"}</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* Confirmation : couper, rétablir, refuser */}
+      <Modal
+        open={!!confirm}
+        onClose={() => setConfirm(null)}
+        title={confirm?.kind === "cut" ? "Couper l'accès" : confirm?.kind === "restore" ? "Rétablir l'accès" : "Refuser l'inscription"}
+      >
+        {confirm && (
+          <div className="space-y-5">
+            <p className="text-sm text-ash">
+              {confirm.kind === "cut"
+                ? `${confirm.p.full_name} sera déconnecté immédiatement et ne pourra plus se connecter. Son historique (ventes, salaires) est conservé.`
+                : confirm.kind === "restore"
+                  ? `${confirm.p.full_name} pourra de nouveau se connecter avec son grade actuel.`
+                  : `Le compte de ${confirm.p.full_name} (${confirm.p.username}) sera supprimé. Le pseudo redeviendra libre.`}
+            </p>
+            <div className="flex justify-end gap-3">
+              <Button type="button" variant="ghost" onClick={() => setConfirm(null)}>Fermer</Button>
+              <Button onClick={runConfirm} disabled={pending}>
+                {confirm.kind === "cut" ? "Couper l'accès" : confirm.kind === "restore" ? "Rétablir l'accès" : "Refuser et supprimer"}
+              </Button>
+            </div>
+          </div>
         )}
       </Modal>
 

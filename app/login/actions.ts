@@ -2,7 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { db } from "@/lib/supabase/admin";
-import { setSession, verifyPassword } from "@/lib/session";
+import { needsSetup } from "@/lib/bootstrap";
+import { hashPassword, setSession, verifyPassword } from "@/lib/session";
+
+const USERNAME = /^[a-z0-9._-]{2,32}$/;
 
 export async function login(_: string | null, form: FormData): Promise<string | null> {
   const username = String(form.get("username") ?? "").trim().toLowerCase();
@@ -16,8 +19,31 @@ export async function login(_: string | null, form: FormData): Promise<string | 
     .maybeSingle();
   if (error) return "Base de données injoignable.";
   if (!data || !verifyPassword(password, data.password_hash)) return "Pseudo ou mot de passe incorrect.";
-  if (!data.active || !data.grade_id) return "Ce compte est désactivé ou n'a pas de grade. Contactez la Direction.";
+  if (!data.active && !data.grade_id) return "Votre compte est en attente d'activation par la Direction.";
+  if (!data.active) return "Votre accès a été coupé. Contactez la Direction.";
+  if (!data.grade_id) return "Ce compte n'a pas encore de grade. Contactez la Direction.";
 
   await setSession(data.id);
   redirect("/");
+}
+
+export type SignupState = { error: string | null; done: boolean };
+
+/** Inscription d'un employé : le compte reste inactif et sans grade jusqu'à son activation. */
+export async function signup(_: SignupState, form: FormData): Promise<SignupState> {
+  const username = String(form.get("username") ?? "").trim().toLowerCase();
+  const fullName = String(form.get("full_name") ?? "").trim().slice(0, 80);
+  const password = String(form.get("password") ?? "");
+  const confirm = String(form.get("confirm") ?? "");
+  const fail = (error: string) => ({ error, done: false });
+  if (await needsSetup()) return fail("Aucun compte Direction : passez par la page de première installation.");
+  if (!fullName) return fail("Nom RP requis.");
+  if (!USERNAME.test(username)) return fail("Pseudo : 2 à 32 caractères, minuscules, chiffres, point ou tiret.");
+  if (password.length < 4) return fail("Mot de passe : 4 caractères minimum.");
+  if (password !== confirm) return fail("Les deux mots de passe ne correspondent pas.");
+  const { error } = await db()
+    .from("profiles")
+    .insert({ username, full_name: fullName, password_hash: hashPassword(password), active: false, grade_id: null, social_score: 0 });
+  if (error) return fail(error.code === "23505" ? "Ce pseudo est déjà pris." : "Base de données injoignable.");
+  return { error: null, done: true };
 }
