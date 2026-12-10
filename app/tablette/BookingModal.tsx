@@ -155,7 +155,7 @@ export function BookingModal({
       ) : !loggedIn ? (
         <div className="space-y-6 text-center">
           <p className="text-bone">Pour réserver, connectez-vous ou créez votre compte L&apos;Orbit.</p>
-          <p className="text-sm text-ash">Il suffit de votre prénom et nom RP, de votre numéro et d&apos;un mot de passe.</p>
+          <p className="text-sm text-ash">Il suffit de votre prénom et nom, de votre numéro et d&apos;un mot de passe.</p>
           <Link href="/tablette/compte" className="inline-flex items-center rounded-full bg-gold px-6 py-3 text-sm font-medium text-ink">
             Se connecter ou créer un compte
           </Link>

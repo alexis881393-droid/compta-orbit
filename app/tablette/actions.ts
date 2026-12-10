@@ -44,7 +44,7 @@ export async function signup(input: { full_name: string; phone: string; password
   return run(async () => {
     const full_name = input.full_name.replace(/\s+/g, " ").trim();
     const phone = cleanPhone(input.phone);
-    if (full_name.length < 3 || full_name.length > 60 || !full_name.includes(" ")) throw new Error("Indiquez votre prénom et votre nom RP.");
+    if (full_name.length < 3 || full_name.length > 60 || !full_name.includes(" ")) throw new Error("Indiquez votre prénom et votre nom.");
     if (phone.length < 3 || phone.length > 20) throw new Error("Numéro de téléphone invalide.");
     if (!input.password) throw new Error("Choisissez un mot de passe.");
     const sb = db();

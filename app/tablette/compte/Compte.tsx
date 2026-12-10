@@ -43,7 +43,7 @@ export function Compte({ client, reservations }: { client: Client | null; reserv
         </div>
         <form onSubmit={submit} className="frame mt-8 space-y-5 bg-coal p-6 md:p-8">
           {mode === "signup" && (
-            <Field label="Prénom et nom RP">
+            <Field label="Prénom et nom">
               <input className="field" required autoComplete="name" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} placeholder="Ex. Jordan Vance" />
             </Field>
           )}
