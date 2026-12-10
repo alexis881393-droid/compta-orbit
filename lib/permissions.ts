@@ -65,8 +65,9 @@ export const PERMISSIONS = [
   { key: "calendrier_gerer", label: "Créer, modifier et supprimer les soirées", page: "calendrier" },
 
   // Partenaires
-  { key: "partenaires", label: "Voir les partenaires et leurs chiffres", page: "partenaires", href: "/partenaires" },
-  { key: "partenaires_gerer", label: "Ajouter et modifier un partenaire", page: "partenaires" },
+  { key: "partenaires", label: "Voir les avantages dont L'Orbit profite (lecture seule)", page: "partenaires", href: "/partenaires" },
+  { key: "partenaires_clients", label: "Voir aussi les partenaires qui profitent de L'Orbit et leurs chiffres", page: "partenaires" },
+  { key: "partenaires_gerer", label: "Ajouter et modifier tous les partenaires", page: "partenaires" },
 
   // Charges
   { key: "charges", label: "Voir le journal des charges", page: "charges", href: "/charges" },

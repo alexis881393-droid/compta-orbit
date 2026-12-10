@@ -20,7 +20,8 @@ export default async function CaissePage() {
       .gte("expires_at", today)
       .order("holder_name"),
     supabase.from("member_tiers").select("*").order("sort"),
-    supabase.from("partners").select("id, name, discount_pct, active").eq("active", true).order("name"),
+    // Seuls les partenaires qui profitent de L'Orbit ont une remise à la caisse
+    supabase.from("partners").select("id, name, discount_pct, active").eq("active", true).eq("side", "client").order("name"),
   ]);
 
   return (

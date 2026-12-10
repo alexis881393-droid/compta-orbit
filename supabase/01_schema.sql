@@ -115,6 +115,8 @@ create table if not exists public.partners (
   phone          text,
   discount_pct   numeric(5,2) not null default 0 check (discount_pct between 0 and 100),
   commission_pct numeric(5,2) not null default 0 check (commission_pct between 0 and 100),
+  side           text not null default 'client' check (side in ('client', 'orbit')),
+  orbit_pct      numeric(5,2) not null default 0 check (orbit_pct between 0 and 100),
   notes          text,
   active         boolean not null default true,
   created_at     timestamptz not null default now()

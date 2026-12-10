@@ -101,10 +101,16 @@ export type Partner = {
   phone: string | null;
   discount_pct: number;
   commission_pct: number;
+  /** client : le partenaire profite de L'Orbit (remise globale). orbit : L'Orbit profite du partenaire. */
+  side: PartnerSide;
+  /** Avantage obtenu par L'Orbit chez ce partenaire (%), côté « orbit ». */
+  orbit_pct: number;
   notes: string | null;
   active: boolean;
   created_at: string;
 };
+
+export type PartnerSide = "client" | "orbit";
 
 export type ResaStatus = "en_attente" | "confirmee" | "arrivee" | "terminee" | "annulee";
 
