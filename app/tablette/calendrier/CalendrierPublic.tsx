@@ -8,6 +8,7 @@ import type { PublicEvent } from "@/lib/tablette";
 import type { Product } from "@/lib/types";
 import { addDays, fromInputDate, toInputDate } from "@/lib/format";
 import { Button, cx, useToast } from "@/components/ui";
+import { EVENT_KIND, allowedCategories, productAllowed } from "@/lib/tablette-rules";
 
 const WEEKDAYS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 
@@ -48,6 +49,8 @@ export function CalendrierPublic({ products, loggedIn, card }: { products: Produ
 
   const dayEvents = byDay.get(day) ?? [];
   const club = dayEvents.some((e) => e.kind === "club");
+  const allowed = allowedCategories(dayEvents);
+  const privList = products.filter((p) => p.category === "privatisation" && productAllowed(p, allowed)).map((p) => p.name);
   const past = day < today;
   const has = (c: string) => products.some((p) => p.category === c);
 
@@ -128,7 +131,7 @@ export function CalendrierPublic({ products, loggedIn, card }: { products: Produ
                 <img src={e.image_url} alt={`Flyer ${e.title}`} className="aspect-[4/3] w-full object-cover" />
               )}
               <div className="space-y-2 p-5">
-                <p className="text-xs text-crimson">{e.kind === "club" ? "Soirée boîte de nuit" : "Événement"}{e.start_time ? ` · ${e.start_time}` : ""}</p>
+                <p className="text-xs text-crimson">{EVENT_KIND[e.kind]}{e.start_time ? ` · ${e.start_time}` : ""}</p>
                 <h3 className="font-display text-[15px] tracking-[0.14em] text-bone uppercase">{e.title}</h3>
                 {e.description && <p className="whitespace-pre-line text-sm leading-relaxed text-ash">{e.description}</p>}
               </div>
@@ -146,8 +149,8 @@ export function CalendrierPublic({ products, loggedIn, card }: { products: Produ
                 {has("salle") && (
                   <li className="flex items-center gap-3 text-bone"><DoorOpen size={18} weight="light" className="text-gold" /> Salles à thème</li>
                 )}
-                {!club && has("privatisation") && (
-                  <li className="flex items-center gap-3 text-bone"><Champagne size={18} weight="light" className="text-gold" /> Rooftop et club, sur devis</li>
+                {privList.length > 0 && (
+                  <li className="flex items-center gap-3 text-bone"><Champagne size={18} weight="light" className="text-gold" /> {privList.join(" et ")} privatisable{privList.length > 1 ? "s" : ""}, sur devis</li>
                 )}
               </ul>
               <Button onClick={() => setBooking(true)} className="mt-2 w-full py-3.5 text-base">

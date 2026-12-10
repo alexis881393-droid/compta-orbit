@@ -6,10 +6,12 @@ import { clearClientSession, hashPassword, setClientSession, verifyPassword } fr
 import { errMsg } from "@/lib/format";
 import type { R } from "@/lib/auth";
 import type { Product, Reservation, TierKey } from "@/lib/types";
+import type { DayAllowed } from "@/lib/tablette-rules";
 import {
   PRIVATE_DAY_MIN,
   VIP_NIGHT_MIN,
   allowedCategories,
+  productAllowed,
   clientCard,
   getClient,
   overlaps,
@@ -77,7 +79,7 @@ export async function logout() {
 export type DayInfo = {
   events: PublicEvent[];
   taken: Taken[];
-  allowed: { vip: boolean; salle: boolean; privatisation: boolean };
+  allowed: DayAllowed;
 };
 
 export async function dayInfo(day: string) {
@@ -129,7 +131,7 @@ export async function book(input: {
     const [events, taken] = await Promise.all([publicEvents(input.day, input.day), takenAround(input.day)]);
     const allowed = allowedCategories(events);
     if (product.category === "vip" && !allowed.vip) throw new Error("Les espaces VIP se réservent uniquement les soirs de soirée boîte de nuit.");
-    if (product.category === "privatisation" && !allowed.privatisation) throw new Error("Le rooftop et le club ne sont pas privatisables un soir de soirée.");
+    if (product.category === "privatisation" && !productAllowed(product, allowed)) throw new Error(`${product.name} n'est pas privatisable ce jour-là : une soirée l'occupe.`);
 
     let duration: number;
     if (product.category === "vip") duration = VIP_NIGHT_MIN;

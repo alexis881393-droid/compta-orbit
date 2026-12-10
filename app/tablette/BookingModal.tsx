@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CheckCircle, Clock, Warning } from "@phosphor-icons/react";
 import { book, dayInfo, type DayInfo } from "./actions";
 import { categoryLabel } from "@/lib/catalog";
+import { EVENT_KIND, productAllowed } from "@/lib/tablette-rules";
 import { fromInputDate, money, toInputDate } from "@/lib/format";
 import type { Product } from "@/lib/types";
 import { Button, Field, Modal, cx, useToast } from "@/components/ui";
@@ -90,7 +91,7 @@ export function BookingModal({
     if (!info) return [];
     return (["vip", "salle", "privatisation"] as const)
       .filter((c) => info.allowed[c])
-      .map((c) => ({ key: c, list: products.filter((p) => p.category === c) }))
+      .map((c) => ({ key: c, list: products.filter((p) => p.category === c && productAllowed(p, info.allowed)) }))
       .filter((g) => g.list.length);
   }, [info, products]);
 
@@ -113,7 +114,7 @@ export function BookingModal({
           : Number(product.price);
   const conflict = product ? isTaken(product) : false;
   // Le produit choisi n'est pas proposé ce jour-là (ex. espace VIP hors soirée) : on garde le choix et on prévient
-  const notToday = !!product && !!info && !info.allowed[product.category as "vip" | "salle" | "privatisation"];
+  const notToday = !!product && !!info && !productAllowed(product, info.allowed);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -177,7 +178,7 @@ export function BookingModal({
                 <p key={ev.id} className="text-sm text-bone">
                   {ev.title}
                   <span className="ml-2 text-xs text-ash">
-                    {ev.kind === "club" ? "Soirée boîte de nuit" : "Événement"}
+                    {EVENT_KIND[ev.kind]}
                     {ev.start_time ? ` · ${ev.start_time}` : ""}
                   </span>
                 </p>

@@ -39,7 +39,7 @@ export function Accueil({ events, products, loggedIn, card }: { events: PublicEv
         <article className="animate-rise frame mb-16 grid overflow-hidden bg-coal md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
           <Flyer e={first} className="aspect-[4/5] md:aspect-auto md:min-h-[560px]" />
           <div className="flex flex-col justify-center gap-6 p-7 md:p-12">
-            <p className="text-sm text-crimson">{first.kind === "club" ? "Prochaine soirée" : "Prochain événement"}</p>
+            <p className="text-sm text-crimson">{first.kind === "autre" ? "Prochain événement" : "Prochaine soirée"}</p>
             <div>
               <p className="font-display text-[15px] tracking-[0.2em] text-gold capitalize">{fmt(first.event_date, { weekday: "long", day: "numeric", month: "long" })}</p>
               <h1 className="mt-3 font-display text-[30px] leading-[1.15] tracking-[0.12em] text-gilded uppercase md:text-[46px]">{first.title}</h1>

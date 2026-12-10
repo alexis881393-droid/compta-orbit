@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { must, withPerm } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
 import { can } from "@/lib/permissions";
+import { normalizeKind } from "@/lib/tablette-rules";
 
 const BUCKET = "flyers";
 export type Presence = "present" | "peut_etre" | "absent";
@@ -14,7 +15,7 @@ export type CalEvent = {
   description: string | null;
   event_date: string;
   start_time: string | null;
-  kind?: "club" | "autre";
+  kind?: "club" | "rooftop" | "autre";
   image_url: string | null;
   created_by: string | null;
   attendance: { employee_id: string; status: Presence }[];
@@ -94,7 +95,7 @@ export async function saveEvent(form: FormData) {
       description: String(form.get("description") ?? "").trim() || null,
       event_date,
       start_time: String(form.get("start_time") ?? "") || null,
-      kind: form.get("kind") === "autre" ? "autre" : "club",
+      kind: normalizeKind(form.get("kind")),
     };
 
     const sb = db();

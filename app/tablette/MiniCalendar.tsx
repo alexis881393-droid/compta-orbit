@@ -6,6 +6,7 @@ import { monthEvents } from "./actions";
 import type { PublicEvent } from "@/lib/tablette";
 import { addDays, fromInputDate, toInputDate } from "@/lib/format";
 import { cx } from "@/components/ui";
+import { EVENT_KIND } from "@/lib/tablette-rules";
 
 const WEEKDAYS = ["L", "M", "M", "J", "V", "S", "D"];
 
@@ -109,7 +110,7 @@ export function MiniCalendar({ value, onChange, clubOnly }: { value: string; onC
           )}
           <div className="min-w-0 py-1">
             <p className="text-[11px] text-crimson">
-              {e.kind === "club" ? "Soirée boîte de nuit" : "Événement"}
+              {EVENT_KIND[e.kind]}
               {e.start_time ? ` · ${e.start_time}` : ""}
             </p>
             <p className="mt-1 font-display text-[13px] tracking-[0.14em] text-bone uppercase">{e.title}</p>

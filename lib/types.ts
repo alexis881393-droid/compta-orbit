@@ -155,7 +155,7 @@ export type CardRequest = {
   client?: { full_name: string; phone: string } | null;
 };
 
-export type EventKind = "club" | "autre";
+export type EventKind = "club" | "rooftop" | "autre";
 
 export type Payment = "especes" | "banque";
 export type SaleSource = "caisse" | "reservation" | "carte";

@@ -3,7 +3,9 @@ import { cache } from "react";
 import { db } from "@/lib/supabase/admin";
 import { readClientSession } from "@/lib/session";
 import { RESERVABLE } from "@/lib/catalog";
-import type { Client, MemberCard, MemberTier, Product, TierIncluded } from "@/lib/types";
+import type { Client, EventKind, MemberCard, MemberTier, Product, TierIncluded } from "@/lib/types";
+import { normalizeKind } from "@/lib/tablette-rules";
+export { allowedCategories, productAllowed } from "@/lib/tablette-rules";
 
 /** Tablette publique : règles de réservation et données côté serveur. */
 
@@ -15,7 +17,7 @@ export type PublicEvent = {
   description: string | null;
   event_date: string;
   start_time: string | null;
-  kind: "club" | "autre";
+  kind: EventKind;
   image_url: string | null;
 };
 
@@ -50,7 +52,7 @@ export async function publicEvents(from: string, to?: string): Promise<PublicEve
   if (to) q = q.lte("event_date", to);
   const { data, error } = await q.order("event_date").order("start_time").limit(120);
   if (error) throw error;
-  return (data ?? []).map(({ image_path, kind, ...e }) => ({ ...e, kind: kind === "autre" ? "autre" : "club", image_url: flyerUrl(image_path) })) as PublicEvent[];
+  return (data ?? []).map(({ image_path, kind, ...e }) => ({ ...e, kind: normalizeKind(kind), image_url: flyerUrl(image_path) })) as PublicEvent[];
 }
 
 export async function reservableProducts(): Promise<Product[]> {
@@ -120,16 +122,6 @@ export async function clientCard(clientId: string): Promise<ClientCard | null> {
     remaining[i.product_id] = Math.max(0, (remaining[i.product_id] ?? 0) + Number(i.qty) - (usedBy[i.product_id] ?? 0));
   });
   return { card: card as MemberCard, tier: tier as MemberTier, cycleStart, remaining };
-}
-
-/** Ce qu'on peut réserver un jour donné, selon les soirées prévues. */
-export function allowedCategories(events: Pick<PublicEvent, "kind">[]) {
-  const club = events.some((e) => e.kind === "club");
-  return {
-    vip: club, // espaces VIP : uniquement les soirs de soirée boîte de nuit
-    salle: true, // salles à thème : tous les jours
-    privatisation: !club, // devis rooftop / club : seulement quand ils ne sont pas utilisés
-  };
 }
 
 export const overlaps = (aStart: number, aMin: number, bStart: number, bMin: number) => aStart < bStart + bMin * 60000 && bStart < aStart + aMin * 60000;

@@ -7,6 +7,7 @@ import { CaretLeft, CaretRight, Plus, UsersThree, Clock, PencilSimple, Trash, Ch
 import { addDays, fromInputDate, money, timeFr, toInputDate } from "@/lib/format";
 import { RESA_STATUS } from "@/lib/catalog";
 import type { EventKind, Me, ResaStatus } from "@/lib/types";
+import { EVENT_KIND, normalizeKind } from "@/lib/tablette-rules";
 import { Badge, Button, Field, Modal, PageHeader, Segmented, cx, useToast } from "@/components/ui";
 import { FlyerPicker } from "@/components/FlyerPicker";
 import { calendarData, deleteEvent, saveEvent, setPresence, type CalEvent, type CalResa, type Presence } from "./actions";
@@ -351,11 +352,12 @@ export function CalendrierClient({ me, staff }: { me: Me; staff: Record<string, 
                 value={draft.kind}
                 onChange={(kind) => setDraft({ ...draft, kind })}
                 options={[
-                  { value: "club", label: "Soirée boîte de nuit" },
-                  { value: "autre", label: "Autre événement" },
+                  { value: "club", label: EVENT_KIND.club },
+                  { value: "rooftop", label: EVENT_KIND.rooftop },
+                  { value: "autre", label: EVENT_KIND.autre },
                 ]}
               />
-              <p className="mt-2 text-xs text-ash">Les espaces VIP ne se réservent sur la tablette publique que les soirs de soirée boîte de nuit.</p>
+              <p className="mt-2 text-xs text-ash">Tablette publique : espaces VIP uniquement les soirs de soirée boîte de nuit. Une soirée rooftop bloque la privatisation du rooftop.</p>
             </div>
             <Field label="Description" hint="Visible par le public sur la tablette">
               <textarea className="field min-h-24" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} placeholder="Line-up, dress code, ambiance…" />
@@ -418,7 +420,7 @@ export function CalendrierClient({ me, staff }: { me: Me; staff: Record<string, 
                                   description: e.description ?? "",
                                   event_date: e.event_date,
                                   start_time: e.start_time ?? "",
-                                  kind: e.kind === "autre" ? "autre" : "club",
+                                  kind: normalizeKind(e.kind),
                                   image: null,
                                   existingUrl: e.image_url,
                                   removeImage: false,

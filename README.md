@@ -23,7 +23,7 @@ Toutes les requêtes passent par le serveur avec la clé secrète Supabase ; la 
 
 ## Mise en place
 
-1. **Supabase** : créer un projet, puis dans *SQL Editor* exécuter `supabase/01_schema.sql`, puis `supabase/02_seed.sql`, puis `supabase/03_calendrier.sql`, puis `supabase/04_score_social.sql`, puis `supabase/05_clotures.sql`, puis `supabase/06_admin.sql`, puis `supabase/07_permissions.sql`, puis `supabase/08_permissions_detail.sql`, puis `supabase/09_partenaires.sql`, puis `supabase/10_tablette.sql`.
+1. **Supabase** : créer un projet, puis dans *SQL Editor* exécuter `supabase/01_schema.sql`, puis `supabase/02_seed.sql`, puis `supabase/03_calendrier.sql`, puis `supabase/04_score_social.sql`, puis `supabase/05_clotures.sql`, puis `supabase/06_admin.sql`, puis `supabase/07_permissions.sql`, puis `supabase/08_permissions_detail.sql`, puis `supabase/09_partenaires.sql`, puis `supabase/10_tablette.sql`, puis `supabase/11_soiree_rooftop.sql`.
    Si une ancienne version du schéma a déjà été lancée, exécuter d'abord `supabase/00_reset.sql` (efface les données de l'app).
 2. **Variables d'environnement** (voir `.env.example`) dans Vercel et dans `.env.local` en local :
    `NEXT_PUBLIC_SUPABASE_URL` et `SUPABASE_SECRET_KEY`.
