@@ -2,19 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarBlank, IdentificationCard, Sparkle, UserCircle } from "@phosphor-icons/react";
+import { CalendarBlank, IdentificationCard, Martini, Sparkle, UserCircle } from "@phosphor-icons/react";
 import { OrbitMark } from "@/components/Logo";
 import { ToastProvider, cx } from "@/components/ui";
 
 const LINKS = [
   { href: "/tablette", label: "Soirées", icon: Sparkle },
+  { href: "/tablette/carte", label: "La carte", icon: Martini },
   { href: "/tablette/calendrier", label: "Calendrier", icon: CalendarBlank },
   { href: "/tablette/cartes", label: "Cartes membres", icon: IdentificationCard },
 ];
 
 export function TabletShell({ clientName, children }: { clientName: string | null; children: React.ReactNode }) {
   const pathname = usePathname();
-  const isActive = (href: string) => (href === "/tablette" ? pathname === href : pathname.startsWith(href));
+  const isActive = (href: string) => (href === "/tablette" ? pathname === href : pathname === href || pathname.startsWith(href + "/"));
   return (
     <ToastProvider>
       <div className="min-h-[100dvh]">
