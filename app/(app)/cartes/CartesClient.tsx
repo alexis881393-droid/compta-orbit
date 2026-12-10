@@ -88,9 +88,11 @@ export function CartesClient({ me, tiers, staff }: { me: Me; tiers: MemberTier[]
         title="Cartes membres"
         subtitle="Le cercle de L'Orbit. Chaque création ou renouvellement encaisse un mois d'abonnement à votre nom."
         actions={
-          <Button onClick={() => setForm({ holder: "", phone: "", tier: "silver", score: 0, note: "", payment: "especes" })} icon={<Plus size={14} />}>
-            Nouvelle carte
-          </Button>
+          can(me, "cartes_creer") ? (
+            <Button onClick={() => setForm({ holder: "", phone: "", tier: "silver", score: 0, note: "", payment: "especes" })} icon={<Plus size={14} />}>
+              Nouvelle carte
+            </Button>
+          ) : undefined
         }
       />
 
@@ -190,12 +192,16 @@ export function CartesClient({ me, tiers, staff }: { me: Me; tiers: MemberTier[]
                     <td className="text-ash">{staff[c.employee_id ?? ""] ?? "—"}</td>
                     <td>
                       <div className="flex justify-end gap-2">
-                        <Button size="sm" variant="outline" onClick={() => setRenew(c)}>
-                          Renouveler
-                        </Button>
-                        <Button size="sm" variant="ghost" onClick={() => toggleSuspend(c)}>
-                          {c.status === "active" ? "Suspendre" : "Réactiver"}
-                        </Button>
+                        {can(me, "cartes_renouveler") && (
+                          <Button size="sm" variant="outline" onClick={() => setRenew(c)}>
+                            Renouveler
+                          </Button>
+                        )}
+                        {can(me, "cartes_statut") && (
+                          <Button size="sm" variant="ghost" onClick={() => toggleSuspend(c)}>
+                            {c.status === "active" ? "Suspendre" : "Réactiver"}
+                          </Button>
+                        )}
                       </div>
                     </td>
                   </tr>

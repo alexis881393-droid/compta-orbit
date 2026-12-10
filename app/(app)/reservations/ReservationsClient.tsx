@@ -47,6 +47,9 @@ function priceFor(p: Product | undefined, minutes: number) {
 const overlaps = (a: { s: number; e: number }, b: { s: number; e: number }) => a.s < b.e && b.s < a.e;
 
 export function ReservationsClient({ me, spaces, staff }: { me: Me; spaces: Product[]; staff: Record<string, string> }) {
+  const canCreate = can(me, "reservations_creer");
+  const canStatus = can(me, "reservations_statut");
+  const canSettle = can(me, "reservations_encaisser");
   const toast = useToast();
   const [date, setDate] = useState(toInputDate(new Date()));
   const [span, setSpan] = useState<"jour" | "semaine">("jour");
@@ -185,9 +188,11 @@ export function ReservationsClient({ me, spaces, staff }: { me: Me; spaces: Prod
         title="Réservations"
         subtitle="Carrés, balcons, salles à thème et privatisations. L'encaissement crée la vente à votre nom."
         actions={
-          <Button onClick={() => setDraft(emptyDraft(date))} icon={<Plus size={14} />}>
-            Nouvelle réservation
-          </Button>
+          canCreate ? (
+            <Button onClick={() => setDraft(emptyDraft(date))} icon={<Plus size={14} />}>
+              Nouvelle réservation
+            </Button>
+          ) : undefined
         }
       />
 
@@ -266,20 +271,20 @@ export function ReservationsClient({ me, spaces, staff }: { me: Me; spaces: Prod
                         <p className="shrink-0 font-display text-[15px] text-crimson">{Number(r.price) > 0 ? money(r.price) : "Devis"}</p>
                       </div>
                       <div className="mt-4 flex flex-wrap gap-2 border-t border-line/60 pt-3">
-                        {r.status === "en_attente" && (
+                        {canStatus && r.status === "en_attente" && (
                           <Button size="sm" variant="outline" onClick={() => setStatus(r, "confirmee")}>Confirmer</Button>
                         )}
-                        {(r.status === "confirmee" || r.status === "en_attente") && (
+                        {canStatus && (r.status === "confirmee" || r.status === "en_attente") && (
                           <Button size="sm" variant="outline" onClick={() => setStatus(r, "arrivee")}>Client arrivé</Button>
                         )}
-                        {r.status === "arrivee" && (
+                        {canStatus && r.status === "arrivee" && (
                           <Button size="sm" variant="outline" onClick={() => setStatus(r, "terminee")}>Terminer</Button>
                         )}
-                        {!r.sale_id && r.status !== "annulee" && (
+                        {canSettle && !r.sale_id && r.status !== "annulee" && (
                           <Button size="sm" onClick={() => setPayFor(r)}>Encaisser</Button>
                         )}
-                        <Button size="sm" variant="ghost" onClick={() => edit(r)}>Modifier</Button>
-                        {r.status !== "annulee" && !r.sale_id && (
+                        {canCreate && <Button size="sm" variant="ghost" onClick={() => edit(r)}>Modifier</Button>}
+                        {canStatus && r.status !== "annulee" && !r.sale_id && (
                           <Button size="sm" variant="ghost" onClick={() => setStatus(r, "annulee")}>Annuler</Button>
                         )}
                         {can(me, "reservations_supprimer") && !r.sale_id && (

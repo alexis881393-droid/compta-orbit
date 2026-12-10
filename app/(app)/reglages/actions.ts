@@ -9,7 +9,7 @@ import { DEFAULT_PERMS, PERMISSIONS } from "@/lib/permissions";
 const done = () => revalidatePath("/", "layout");
 
 export async function saveProduct(id: string | undefined, p: Omit<Product, "id">) {
-  return withPerm("reglages", async () => {
+  return withPerm("reglages_carte", async () => {
     const payload = { ...p, description: p.description || null, image_url: p.image_url || null };
     if (id) must(await db().from("products").update(payload).eq("id", id));
     else must(await db().from("products").insert(payload));
@@ -19,7 +19,7 @@ export async function saveProduct(id: string | undefined, p: Omit<Product, "id">
 }
 
 export async function patchProduct(id: string, patch: Partial<Pick<Product, "price" | "active">>) {
-  return withPerm("reglages", async () => {
+  return withPerm("reglages_carte", async () => {
     must(await db().from("products").update(patch).eq("id", id));
     done();
     return null;
@@ -27,7 +27,7 @@ export async function patchProduct(id: string, patch: Partial<Pick<Product, "pri
 }
 
 export async function deleteProduct(id: string) {
-  return withPerm("reglages", async () => {
+  return withPerm("reglages_carte", async () => {
     must(await db().from("products").delete().eq("id", id));
     done();
     return null;
@@ -40,7 +40,7 @@ async function isAdminGrade(id: string) {
 }
 
 export async function saveGrade(id: string | undefined, g: Omit<Grade, "id">) {
-  return withPerm("reglages", async (me) => {
+  return withPerm("reglages_grades", async (me) => {
     const payload = { name: g.name.trim(), level: g.level, commission_pct: g.commission_pct, base_salary: g.base_salary, sort: g.sort };
     if (id && (await isAdminGrade(id))) {
       if (!me.isAdmin) throw new Error("Seul un admin peut modifier le grade Admin.");
@@ -55,7 +55,7 @@ export async function saveGrade(id: string | undefined, g: Omit<Grade, "id">) {
 
 /** Enregistre les droits cochés d'un grade (le grade Admin a toujours tous les droits). */
 export async function setGradePerms(id: string, perms: string[]) {
-  return withPerm("reglages", async () => {
+  return withPerm("reglages_grades", async () => {
     if (await isAdminGrade(id)) throw new Error("Le grade Admin a toujours tous les droits.");
     const known = new Set<string>(PERMISSIONS.map((p) => p.key));
     const clean = [...new Set(perms)].filter((p) => known.has(p));
@@ -66,7 +66,7 @@ export async function setGradePerms(id: string, perms: string[]) {
 }
 
 export async function deleteGrade(id: string) {
-  return withPerm("reglages", async () => {
+  return withPerm("reglages_grades", async () => {
     if (await isAdminGrade(id)) throw new Error("Le grade Admin ne peut pas être supprimé.");
     must(await db().from("grades").delete().eq("id", id));
     done();
@@ -75,7 +75,7 @@ export async function deleteGrade(id: string) {
 }
 
 export async function saveTier(t: MemberTier) {
-  return withPerm("reglages", async () => {
+  return withPerm("reglages_cartes", async () => {
     const { tier, ...rest } = t;
     must(await db().from("member_tiers").update({ ...rest, perks: rest.perks.map((s) => s.trim()).filter(Boolean) }).eq("tier", tier));
     done();

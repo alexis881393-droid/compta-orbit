@@ -3,9 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Key } from "@phosphor-icons/react";
-import { PERMISSIONS } from "@/lib/permissions";
-
-const pageCount = (perms: string[] | undefined) => PERMISSIONS.filter((p) => p.group === "pages" && (perms ?? []).includes(p.key)).length;
+import { pageCount } from "@/lib/permissions";
 import { dateFr, money, num } from "@/lib/format";
 import type { Grade, Profile } from "@/lib/types";
 import { bracketOf, weeklySalary } from "@/lib/payroll";
@@ -15,12 +13,14 @@ import { createEmployee, resetPassword, updateEmployee } from "./actions";
 export function EquipeClient({
   meId,
   meIsAdmin,
+  rights,
   profiles,
   grades,
   revenue,
 }: {
   meId: string;
   meIsAdmin: boolean;
+  rights: { create: boolean; edit: boolean; pwd: boolean };
   profiles: Profile[];
   grades: Grade[];
   revenue: Record<string, number>;
@@ -86,12 +86,14 @@ export function EquipeClient({
         title="Équipe"
         subtitle="Comptes employés, grades et accès. Chaque employé se connecte avec son pseudo et son mot de passe. Aucun email."
         actions={
-          <Button
-            onClick={() => setCreating({ username: "", full_name: "", grade_id: (assignable.find((g) => !g.is_admin) ?? assignable[0])?.id ?? "", password: "", social_score: 0 })}
-            icon={<Plus size={14} />}
-          >
-            Ajouter un employé
-          </Button>
+          rights.create ? (
+            <Button
+              onClick={() => setCreating({ username: "", full_name: "", grade_id: (assignable.find((g) => !g.is_admin) ?? assignable[0])?.id ?? "", password: "", social_score: 0 })}
+              icon={<Plus size={14} />}
+            >
+              Ajouter un employé
+            </Button>
+          ) : undefined
         }
       />
 
@@ -165,12 +167,16 @@ export function EquipeClient({
                     <td>{p.active ? <Badge tone="jade">Actif</Badge> : <Badge tone="crimson">Désactivé</Badge>}</td>
                     <td>
                       <div className="flex justify-end gap-1">
-                        <Button size="sm" variant="ghost" disabled={locked(p)} title={locked(p) ? "Compte admin : modifiable par un admin uniquement" : undefined} onClick={() => setEditing({ ...p })}>
-                          Modifier
-                        </Button>
-                        <Button size="sm" variant="ghost" disabled={locked(p)} onClick={() => setPwdFor({ p, password: "" })} title={locked(p) ? "Compte admin : modifiable par un admin uniquement" : "Nouveau mot de passe"}>
-                          <Key size={14} weight="light" />
-                        </Button>
+                        {rights.edit && (
+                          <Button size="sm" variant="ghost" disabled={locked(p)} title={locked(p) ? "Compte admin : modifiable par un admin uniquement" : undefined} onClick={() => setEditing({ ...p })}>
+                            Modifier
+                          </Button>
+                        )}
+                        {rights.pwd && (
+                          <Button size="sm" variant="ghost" disabled={locked(p)} onClick={() => setPwdFor({ p, password: "" })} title={locked(p) ? "Compte admin : modifiable par un admin uniquement" : "Nouveau mot de passe"}>
+                            <Key size={14} weight="light" />
+                          </Button>
+                        )}
                       </div>
                     </td>
                   </tr>

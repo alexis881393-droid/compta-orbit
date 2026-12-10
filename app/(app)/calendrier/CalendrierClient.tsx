@@ -40,6 +40,8 @@ const dayLabel = (ymd: string) => fromInputDate(ymd).toLocaleDateString("fr-FR",
 export function CalendrierClient({ me, staff }: { me: Me; staff: Record<string, string> }) {
   const toast = useToast();
   const canEdit = can(me, "calendrier_gerer");
+  const seeResas = can(me, "calendrier_reservations");
+  const seeAll = can(me, "calendrier_presences");
   const today = toInputDate(new Date());
   const [month, setMonth] = useState(() => {
     const d = new Date();
@@ -196,14 +198,18 @@ export function CalendrierClient({ me, staff }: { me: Me; staff: Record<string, 
           <span className="text-ash">
             <span className="mr-1.5 font-display text-gold-bright">{monthEvents.length}</span> soirée{monthEvents.length > 1 ? "s" : ""}
           </span>
+          {seeResas && (
           <span className="text-ash">
             <span className="mr-1.5 font-display text-bone">{monthResas.length}</span> réservation{monthResas.length > 1 ? "s" : ""}
           </span>
+          )}
+          {seeResas && (
           <span className="flex items-center gap-4 text-xs text-ash">
             <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-gold" /> VIP</span>
             <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-crimson" /> Salles</span>
             <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#c9cad0]" /> Privatisation</span>
           </span>
+          )}
         </div>
       </div>
 
@@ -242,7 +248,7 @@ export function CalendrierClient({ me, staff }: { me: Me; staff: Record<string, 
                 )}
                 <div className="relative flex items-start justify-between">
                   <span className={cx("font-display text-[12px] md:text-[15px]", isToday ? "text-gold-bright" : "text-bone/90")}>{d.getDate()}</span>
-                  {present > 0 && (
+                  {seeAll && present > 0 && (
                     <span className="hidden items-center gap-1 rounded-full bg-ink/70 px-1.5 py-0.5 text-[10px] text-jade md:inline-flex">
                       <UsersThree size={11} /> {present}
                     </span>
@@ -307,7 +313,11 @@ export function CalendrierClient({ me, staff }: { me: Me; staff: Record<string, 
                     <p className="text-[11px] capitalize text-gold">{dayLabel(e.event_date)}{e.start_time ? ` · ${e.start_time}` : ""}</p>
                     <p className="mt-1 font-display text-[13px] leading-snug tracking-[0.12em] text-bone uppercase">{e.title}</p>
                     <div className="mt-2 flex items-center gap-2 text-[11px] text-ash">
-                      <UsersThree size={12} /> {e.attendance.filter((a) => a.status === "present").length} présents
+                      {seeAll && (
+                        <>
+                          <UsersThree size={12} /> {e.attendance.filter((a) => a.status === "present").length} présents
+                        </>
+                      )}
                       {mine && <Badge tone={mine === "present" ? "jade" : mine === "absent" ? "crimson" : "gold"}>{PRESENCE.find((p) => p.key === mine)?.label}</Badge>}
                     </div>
                   </div>
@@ -427,6 +437,7 @@ export function CalendrierClient({ me, staff }: { me: Me; staff: Record<string, 
                         ))}
                       </div>
 
+                      {seeAll && (
                       <div className="mt-5 space-y-2 text-sm">
                         {PRESENCE.map((p) => {
                           const list = byStatus(p.key);
@@ -444,6 +455,7 @@ export function CalendrierClient({ me, staff }: { me: Me; staff: Record<string, 
                         })}
                         {!e.attendance.length && <p className="text-xs text-ash">Personne n&apos;a encore répondu.</p>}
                       </div>
+                      )}
                     </div>
                   </article>
                 );
@@ -456,6 +468,7 @@ export function CalendrierClient({ me, staff }: { me: Me; staff: Record<string, 
               )}
 
               {/* Réservations du jour */}
+              {seeResas && (
               <section>
                 <h3 className="rule-title mb-4">Réservations</h3>
                 {!dayResas.length ? (
@@ -481,10 +494,13 @@ export function CalendrierClient({ me, staff }: { me: Me; staff: Record<string, 
                     })}
                   </ul>
                 )}
-                <Link href="/reservations" className="mt-4 inline-block text-xs text-gold/80 transition-colors hover:text-gold">
-                  Gérer les réservations
-                </Link>
+                {can(me, "reservations") && (
+                  <Link href="/reservations" className="mt-4 inline-block text-xs text-gold/80 transition-colors hover:text-gold">
+                    Gérer les réservations
+                  </Link>
+                )}
               </section>
+              )}
             </div>
           )
         )}

@@ -24,7 +24,7 @@ const isOrigin = (iso: string) => new Date(iso).getTime() <= 0;
 const refLabel = (c: PeriodRef) =>
   isOrigin(c.period_start) ? `Clôture du ${dateShort(c.period_end)}` : `${dateShort(c.period_start)} → ${dateShort(c.period_end)}`;
 
-export function SalairesClient({ closings }: { closings: PeriodRef[] }) {
+export function SalairesClient({ closings, canPay }: { closings: PeriodRef[]; canPay: boolean }) {
   const toast = useToast();
   const [sel, setSel] = useState<string>(closings[0]?.id ?? "");
   const [data, setData] = useState<Data | null>(null);
@@ -181,7 +181,9 @@ export function SalairesClient({ closings }: { closings: PeriodRef[] }) {
                     {r.paid > 0 ? <Badge tone={r.remaining > 0 ? "gold" : "jade"}>{money(r.paid)}</Badge> : <span className="text-ash">—</span>}
                   </td>
                   <td className="text-right">
-                    {data.closed ? (
+                    {!canPay ? (
+                      <span className="text-xs text-ash">—</span>
+                    ) : data.closed ? (
                       <Button size="sm" variant={r.remaining > 0 ? "gold" : "ghost"} onClick={() => openPay(r)}>
                         {r.remaining > 0 ? `Verser ${money(r.remaining)}` : "Bonus"}
                       </Button>
@@ -250,9 +252,11 @@ export function SalairesClient({ closings }: { closings: PeriodRef[] }) {
                     </td>
                     <td className="text-right font-display text-[13px] text-gold-bright">{money(x.amount)}</td>
                     <td>
-                      <button type="button" className="text-xs text-ash hover:text-crimson" onClick={() => cancelPayment(x)}>
-                        Suppr.
-                      </button>
+                      {canPay && (
+                        <button type="button" className="text-xs text-ash hover:text-crimson" onClick={() => cancelPayment(x)}>
+                          Suppr.
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

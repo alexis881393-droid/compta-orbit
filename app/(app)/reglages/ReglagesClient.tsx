@@ -7,7 +7,7 @@ import { deleteGrade as deleteGradeAction, deleteProduct as deleteProductAction,
 import { CATEGORIES, categoryLabel } from "@/lib/catalog";
 import { money, num } from "@/lib/format";
 import type { Category, Grade, MemberTier, Pricing, Product } from "@/lib/types";
-import { Badge, Button, Field, Modal, PageHeader, Segmented, cx, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Modal, PageHeader, Segmented, cx, useToast } from "@/components/ui";
 import { ProductMedia } from "@/components/product/ProductMedia";
 import { MemberCardVisual } from "@/components/product/MemberCardVisual";
 import { GradeMatrix } from "./GradeMatrix";
@@ -30,10 +30,16 @@ const blankProduct = (): Omit<Product, "id"> & { id?: string } => ({
   sort: 100,
 });
 
-export function ReglagesClient({ products, grades, tiers }: { products: Product[]; grades: Grade[]; tiers: MemberTier[] }) {
+const TAB_LABELS: { value: Tab; label: string }[] = [
+  { value: "carte", label: "Carte & prix" },
+  { value: "grades", label: "Grades" },
+  { value: "cartes", label: "Cartes membres" },
+];
+
+export function ReglagesClient({ products, grades, tiers, tabs }: { products: Product[]; grades: Grade[]; tiers: MemberTier[]; tabs: Tab[] }) {
   const router = useRouter();
   const toast = useToast();
-  const [tab, setTab] = useState<Tab>("carte");
+  const [tab, setTab] = useState<Tab | undefined>(tabs[0]);
   const [product, setProduct] = useState<ReturnType<typeof blankProduct> | null>(null);
   const [grade, setGrade] = useState<(Omit<Grade, "id"> & { id?: string }) | null>(null);
   const [tier, setTier] = useState<MemberTier | null>(null);
@@ -122,15 +128,13 @@ export function ReglagesClient({ products, grades, tiers }: { products: Product[
     <>
       <PageHeader title="Réglages" subtitle="Prix de la carte, grades des employés et conditions des cartes de membre." />
       <div className="mb-10 flex flex-wrap items-center justify-between gap-4">
-        <Segmented<Tab>
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: "carte", label: "Carte & prix" },
-            { value: "grades", label: "Grades" },
-            { value: "cartes", label: "Cartes membres" },
-          ]}
-        />
+        {tab && (
+          <Segmented<Tab>
+            value={tab}
+            onChange={setTab}
+            options={TAB_LABELS.filter((o) => tabs.includes(o.value))}
+          />
+        )}
         {tab === "carte" && (
           <Button onClick={() => setProduct(blankProduct())} icon={<Plus size={14} />}>Ajouter un produit</Button>
         )}
@@ -140,6 +144,8 @@ export function ReglagesClient({ products, grades, tiers }: { products: Product[
           </Button>
         )}
       </div>
+
+      {!tab && <Empty title="Aucun réglage accessible">Votre grade ne donne accès à aucune section des réglages.</Empty>}
 
       {tab === "carte" && (
         <>

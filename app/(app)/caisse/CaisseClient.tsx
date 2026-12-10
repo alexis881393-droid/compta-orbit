@@ -10,6 +10,7 @@ import type { Category, Me, MemberCard, MemberTier, Partner, Product } from "@/l
 import { Button, Field, Panel, cx, useToast } from "@/components/ui";
 import { ProductMedia } from "@/components/product/ProductMedia";
 import { SearchSelect } from "@/components/SearchSelect";
+import { can } from "@/lib/permissions";
 
 type Line = { product: Product; qty: number; customPrice: number | null };
 
@@ -40,6 +41,8 @@ export function CaisseClient({
   const [lines, setLines] = useState<Line[]>([]);
   const [memberId, setMemberId] = useState("");
   const [partnerId, setPartnerId] = useState("");
+  const canMember = can(me, "caisse_membre");
+  const canPartner = can(me, "caisse_partenaire");
   const [pending, setPending] = useState(false);
   const [day, setDay] = useState({ count: 0, total: 0, weekRevenue: 0, weekSalary: 0 });
 
@@ -289,8 +292,10 @@ export function CaisseClient({
               ))}
             </div>
 
+            {(canMember || canPartner) && (
             <div className="space-y-3 border-t border-line/70 px-5 py-4">
-              <div className="grid grid-cols-2 gap-3">
+              <div className={cx("grid gap-3", canMember && canPartner ? "grid-cols-2" : "grid-cols-1")}>
+                {canMember && (
                 <Field label="Carte membre">
                   <SearchSelect
                     ariaLabel="Carte membre"
@@ -310,6 +315,8 @@ export function CaisseClient({
                     }))}
                   />
                 </Field>
+                )}
+                {canPartner && (
                 <Field label="Partenaire">
                   <SearchSelect
                     ariaLabel="Partenaire"
@@ -328,9 +335,11 @@ export function CaisseClient({
                     }))}
                   />
                 </Field>
+                )}
               </div>
               {member && <p className="-mt-1 text-xs text-jade">Remise {member.tier} : −{memberPct} % sur les boissons.</p>}
             </div>
+            )}
 
             <div className="rounded-b-[calc(1.4rem-5px)] border-t border-gold/20 bg-gradient-to-b from-gold/[0.05] to-transparent px-5 pb-5 pt-4">
               <div className="space-y-1.5 text-sm">

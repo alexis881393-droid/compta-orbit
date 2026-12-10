@@ -14,7 +14,7 @@ type Agg = PartnerAgg;
 
 const blank: Draft = { name: "", kind: "Partenaire", contact_name: "", phone: "", discount_pct: 0, commission_pct: 0, notes: "", active: true };
 
-export function PartenairesClient({ weeks }: { weeks: WeekRef[] }) {
+export function PartenairesClient({ weeks, canManage }: { weeks: WeekRef[]; canManage: boolean }) {
   const toast = useToast();
   const [week, setWeek] = useState<WeekRef>(weeks[0]);
   const [partners, setPartners] = useState<Partner[]>([]);
@@ -56,7 +56,7 @@ export function PartenairesClient({ weeks }: { weeks: WeekRef[] }) {
       <PageHeader
         title="Partenaires"
         subtitle="Collabs, apporteurs d'affaires et fournisseurs. Les ventes liées à un partenaire et ses charges sont suivies ici."
-        actions={<Button onClick={() => setDraft({ ...blank })} icon={<Plus size={14} />}>Ajouter un partenaire</Button>}
+        actions={canManage ? <Button onClick={() => setDraft({ ...blank })} icon={<Plus size={14} />}>Ajouter un partenaire</Button> : undefined}
       />
       <div className="mb-8">
         <WeekPicker weeks={weeks} value={week.id} onChange={setWeek} />
@@ -117,7 +117,7 @@ export function PartenairesClient({ weeks }: { weeks: WeekRef[] }) {
                   </div>
                 </dl>
                 <div className="mt-4 flex justify-end">
-                  <Button size="sm" variant="ghost" onClick={() => setDraft({ ...p })}>Modifier</Button>
+                  {canManage && <Button size="sm" variant="ghost" onClick={() => setDraft({ ...p })}>Modifier</Button>}
                 </div>
               </Panel>
             );

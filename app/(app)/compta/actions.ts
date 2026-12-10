@@ -38,7 +38,7 @@ export async function periodDetail(startIso: string, endIso: string) {
 
 /** Clôture la période en cours : fige son bilan dans les archives et repart de zéro. */
 export async function closePeriod() {
-  return withPerm("compta", async (me) => {
+  return withPerm("compta_cloturer", async (me) => {
     const open = await openPeriodData();
     const end = new Date().toISOString();
     const s = statement(open.sales, open.charges, open.staff, end);

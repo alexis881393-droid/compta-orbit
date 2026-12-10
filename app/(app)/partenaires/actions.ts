@@ -33,7 +33,7 @@ export async function partnersOverview(range: { gteIso: string; lteIso: string }
 }
 
 export async function savePartner(id: string | undefined, p: Omit<Partner, "id" | "created_at">) {
-  return withPerm("partenaires", async () => {
+  return withPerm("partenaires_gerer", async () => {
     const clean = {
       name: p.name.trim(),
       kind: p.kind,

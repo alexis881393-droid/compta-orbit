@@ -3,14 +3,10 @@
 import { useEffect, useState } from "react";
 import { Check, PencilSimple } from "@phosphor-icons/react";
 import { setGradePerms } from "./actions";
-import { PERMISSIONS, type PermGroup } from "@/lib/permissions";
+import { PERMISSIONS, PERM_PAGES } from "@/lib/permissions";
 import type { Grade } from "@/lib/types";
 import { cx, useToast } from "@/components/ui";
 
-const GROUPS: { key: PermGroup; label: string }[] = [
-  { key: "pages", label: "Pages" },
-  { key: "actions", label: "Actions" },
-];
 
 /** Tableau grades × droits : une case cochée = le grade a ce droit. */
 export function GradeMatrix({ grades, onEdit }: { grades: Grade[]; onEdit: (g: Grade) => void }) {
@@ -25,7 +21,18 @@ export function GradeMatrix({ grades, onEdit }: { grades: Grade[]; onEdit: (g: G
   async function toggle(g: Grade, key: string) {
     if (g.is_admin) return;
     const before = perms[g.id] ?? [];
-    const next = before.includes(key) ? before.filter((k) => k !== key) : [...before, key];
+    const def = PERMISSIONS.find((p) => p.key === key);
+    const pageKeys = PERMISSIONS.filter((p) => def && p.page === def.page).map((p) => p.key as string);
+    const isView = !!def && "href" in def;
+    let next: string[];
+    if (before.includes(key)) {
+      // Retirer l'accès à la page retire aussi ses actions
+      next = isView ? before.filter((k) => !pageKeys.includes(k)) : before.filter((k) => k !== key);
+    } else {
+      // Cocher une action ouvre aussi la page
+      const view = PERMISSIONS.find((p) => def && p.page === def.page && "href" in p)?.key;
+      next = [...new Set([...before, key, ...(view && !isView ? [view] : [])])];
+    }
     setPerms((p) => ({ ...p, [g.id]: next }));
     setSaving(`${g.id}:${key}`);
     const res = await setGradePerms(g.id, next);
@@ -58,11 +65,13 @@ export function GradeMatrix({ grades, onEdit }: { grades: Grade[]; onEdit: (g: G
           </tr>
         </thead>
         <tbody>
-          {GROUPS.map((grp) => (
-            <GroupRows key={grp.key} label={grp.label} colSpan={grades.length + 1}>
-              {PERMISSIONS.filter((p) => p.group === grp.key).map((p) => (
+          {PERM_PAGES.map((pg) => (
+            <GroupRows key={pg.key} label={pg.label} colSpan={grades.length + 1}>
+              {PERMISSIONS.filter((p) => p.page === pg.key).map((p) => (
                 <tr key={p.key} className="border-b border-line/40 transition-colors duration-200 hover:bg-white/[0.02]">
-                  <td className="sticky left-0 z-[1] bg-coal px-5 py-2.5 text-bone">{p.label}</td>
+                  <td className={cx("sticky left-0 z-[1] bg-coal py-2.5 pr-5", "href" in p ? "pl-5 text-bone" : "pl-9 text-bone/75")}>
+                    {"href" in p ? p.label : <span className="before:mr-2 before:text-ash/60 before:content-['└']">{p.label}</span>}
+                  </td>
                   {grades.map((g) => {
                     const on = g.is_admin || (perms[g.id] ?? []).includes(p.key);
                     const busy = saving === `${g.id}:${p.key}`;

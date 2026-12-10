@@ -119,9 +119,11 @@ export function VentesClient({
         title="Ventes"
         subtitle={isManager ? "Toutes les lignes de vente du club. Filtrez par employé, date et heure." : "Vos ventes. Filtrez par date et heure."}
         actions={
-          <Button variant="outline" onClick={exportCsv} disabled={!filtered.length} icon={<DownloadSimple size={14} />}>
-            Export CSV
-          </Button>
+          can(me, "ventes_export") ? (
+            <Button variant="outline" onClick={exportCsv} disabled={!filtered.length} icon={<DownloadSimple size={14} />}>
+              Export CSV
+            </Button>
+          ) : undefined
         }
       />
 

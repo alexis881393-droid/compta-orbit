@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { must, withPerm } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
+import { can } from "@/lib/permissions";
 
 const BUCKET = "flyers";
 export type Presence = "present" | "peut_etre" | "absent";
@@ -35,16 +36,20 @@ const publicUrl = (path: string | null) => (path ? db().storage.from(BUCKET).get
 
 /** Réservations (bornes ISO) + soirées (bornes date) d'une grille de calendrier. */
 export async function calendarData(r: { gteIso: string; ltIso: string; from: string; to: string }) {
-  return withPerm("calendrier", async () => {
+  return withPerm("calendrier", async (me) => {
     const sb = db();
+    const seeResas = can(me, "calendrier_reservations");
+    const seeAll = can(me, "calendrier_presences");
     const [resas, events] = await Promise.all([
-      sb
+      seeResas
+        ? sb
         .from("reservations")
         .select("id, space, customer_name, starts_at, duration_min, guests, status, price, sale_id, product:products(category)")
         .gte("starts_at", r.gteIso)
         .lt("starts_at", r.ltIso)
         .neq("status", "annulee")
-        .order("starts_at"),
+        .order("starts_at")
+        : null,
       sb
         .from("events")
         .select("id, title, description, event_date, start_time, image_path, created_by, attendance:event_attendance(employee_id, status)")
@@ -55,11 +60,16 @@ export async function calendarData(r: { gteIso: string; ltIso: string; from: str
     type ResaRow = Omit<CalResa, "category"> & { product: { category: string } | { category: string }[] | null };
     type EventRow = Omit<CalEvent, "image_url"> & { image_path: string | null };
     return {
-      reservations: (must(resas) as ResaRow[]).map(({ product, ...x }) => ({
+      reservations: (resas ? (must(resas) as ResaRow[]) : []).map(({ product, ...x }) => ({
         ...x,
         category: (Array.isArray(product) ? product[0]?.category : product?.category) ?? null,
       })) as CalResa[],
-      events: (must(events) as EventRow[]).map(({ image_path, ...e }) => ({ ...e, image_url: publicUrl(image_path) })) as CalEvent[],
+      events: (must(events) as EventRow[]).map(({ image_path, ...e }) => ({
+        ...e,
+        // Sans le droit « voir les présences », chacun ne reçoit que sa propre réponse
+        attendance: seeAll ? e.attendance : e.attendance.filter((a) => a.employee_id === me.id),
+        image_url: publicUrl(image_path),
+      })) as CalEvent[],
     };
   });
 }

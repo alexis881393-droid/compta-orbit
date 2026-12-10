@@ -27,7 +27,7 @@ export async function saveReservation(
     note: string | null;
   },
 ) {
-  return withPerm("reservations", async (me) => {
+  return withPerm("reservations_creer", async (me) => {
     if (!STATUSES.includes(payload.status)) throw new Error("Statut invalide");
     const sb = db();
     if (id) must(await sb.from("reservations").update(payload).eq("id", id));
@@ -37,7 +37,7 @@ export async function saveReservation(
 }
 
 export async function setReservationStatus(id: string, status: ResaStatus) {
-  return withPerm("reservations", async () => {
+  return withPerm("reservations_statut", async () => {
     if (!STATUSES.includes(status)) throw new Error("Statut invalide");
     must(await db().from("reservations").update({ status }).eq("id", id));
     return null;
@@ -45,7 +45,7 @@ export async function setReservationStatus(id: string, status: ResaStatus) {
 }
 
 export async function settleReservation(id: string, payment: Payment) {
-  return withPerm("reservations", async (me) => must(await db().rpc("settle_reservation", { p_employee: me.id, p_id: id, p_payment: payment })) as string);
+  return withPerm("reservations_encaisser", async (me) => must(await db().rpc("settle_reservation", { p_employee: me.id, p_id: id, p_payment: payment })) as string);
 }
 
 export async function deleteReservation(id: string) {

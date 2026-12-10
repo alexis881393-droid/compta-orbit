@@ -1,4 +1,5 @@
 import { requirePerm } from "@/lib/auth";
+import { can } from "@/lib/permissions";
 import { db } from "@/lib/supabase/admin";
 import type { Grade, Profile } from "@/lib/types";
 import { EquipeClient } from "./EquipeClient";
@@ -20,5 +21,5 @@ export default async function EquipePage() {
   (sales ?? []).forEach((s) => {
     if (s.employee_id) revenue[s.employee_id] = (revenue[s.employee_id] ?? 0) + Number(s.total);
   });
-  return <EquipeClient meId={me.id} meIsAdmin={me.isAdmin} profiles={(profiles ?? []) as Profile[]} grades={(grades ?? []) as Grade[]} revenue={revenue} />;
+  return <EquipeClient meId={me.id} meIsAdmin={me.isAdmin} rights={{ create: can(me, "equipe_creer"), edit: can(me, "equipe_modifier"), pwd: can(me, "equipe_mdp") }} profiles={(profiles ?? []) as Profile[]} grades={(grades ?? []) as Grade[]} revenue={revenue} />;
 }

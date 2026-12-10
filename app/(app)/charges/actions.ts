@@ -26,7 +26,7 @@ export async function addCharge(c: {
   payment_method: Payment;
   note: string | null;
 }) {
-  return withPerm("charges", async (me) => {
+  return withPerm("charges_ajouter", async (me) => {
     if (!(c.amount > 0)) throw new Error("Montant invalide");
     must(await db().from("charges").insert({ ...c, employee_id: me.id }));
     return null;
@@ -35,6 +35,7 @@ export async function addCharge(c: {
 
 export async function deleteCharge(id: string) {
   return withPerm("charges", async (me) => {
+    if (!can(me, "charges_supprimer") && !can(me, "charges_toutes")) throw new Error("Vous n'avez pas le droit de supprimer une charge.");
     let q = db().from("charges").delete().eq("id", id);
     // Sans le droit « charges des autres », on ne supprime que ses propres saisies
     if (!can(me, "charges_toutes")) q = q.eq("employee_id", me.id);

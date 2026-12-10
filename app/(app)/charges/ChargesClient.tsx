@@ -23,6 +23,7 @@ const blank = () => ({
 });
 
 export function ChargesClient({ me, weeks, partners, staff }: { me: Me; weeks: WeekRef[]; partners: Partner[]; staff: Record<string, string> }) {
+  const canAdd = can(me, "charges_ajouter");
   const toast = useToast();
   const [week, setWeek] = useState<WeekRef>(weeks[0]);
   const [rows, setRows] = useState<Charge[]>([]);
@@ -83,7 +84,8 @@ export function ChargesClient({ me, weeks, partners, staff }: { me: Me; weeks: W
     <>
       <PageHeader title="Charges" subtitle="Toutes les dépenses du club : stock, loyer, énergie, sécurité, partenaires…" />
 
-      <div className="grid gap-8 xl:grid-cols-[420px_minmax(0,1fr)]">
+      <div className={canAdd ? "grid gap-8 xl:grid-cols-[420px_minmax(0,1fr)]" : ""}>
+        {canAdd && (
         <div className="space-y-8 xl:sticky xl:top-8 xl:self-start">
           <Panel>
             <h2 className="rule-title mb-6">Nouvelle charge</h2>
@@ -114,6 +116,7 @@ export function ChargesClient({ me, weeks, partners, staff }: { me: Me; weeks: W
             </form>
           </Panel>
         </div>
+        )}
 
         <div>
           <div className="mb-8">
@@ -176,7 +179,7 @@ export function ChargesClient({ me, weeks, partners, staff }: { me: Me; weeks: W
                       <td className="text-ash">{staff[c.employee_id ?? ""] ?? "—"}</td>
                       <td className="text-right font-display text-[13px] text-crimson">−{money(c.amount)}</td>
                       <td>
-                        {(can(me, "charges_toutes") || c.employee_id === me.id) && (
+                        {(can(me, "charges_toutes") || (can(me, "charges_supprimer") && c.employee_id === me.id)) && (
                           <button type="button" className="rounded-full p-1.5 text-ash transition-colors hover:text-crimson" onClick={() => remove(c)} aria-label={`Supprimer ${c.label}`}>
                             <Trash size={15} weight="light" />
                           </button>

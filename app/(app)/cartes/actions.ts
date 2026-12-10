@@ -10,7 +10,7 @@ export async function listCards() {
 }
 
 export async function createCard(input: { holder: string; phone: string; tier: TierKey; score: number; payment: Payment; note: string }) {
-  return withPerm("cartes", async (me) => {
+  return withPerm("cartes_creer", async (me) => {
     // Carte Black et dérogation au score minimum : droit "cartes_direction"
     if (!can(me, "cartes_direction")) {
       if (input.tier === "black") throw new Error("La carte Black est attribuée par la Direction uniquement.");
@@ -33,11 +33,11 @@ export async function createCard(input: { holder: string; phone: string; tier: T
 }
 
 export async function renewCard(id: string, payment: Payment) {
-  return withPerm("cartes", async (me) => must(await db().rpc("renew_member_card", { p_employee: me.id, p_id: id, p_payment: payment })) as string);
+  return withPerm("cartes_renouveler", async (me) => must(await db().rpc("renew_member_card", { p_employee: me.id, p_id: id, p_payment: payment })) as string);
 }
 
 export async function setCardStatus(id: string, status: "active" | "suspendue") {
-  return withPerm("cartes", async () => {
+  return withPerm("cartes_statut", async () => {
     if (status !== "active" && status !== "suspendue") throw new Error("Statut invalide");
     must(await db().from("member_cards").update({ status }).eq("id", id));
     return null;

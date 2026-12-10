@@ -331,7 +331,7 @@ function PeriodDetail({ p, onBack }: { p: Period; onBack: () => void }) {
 /* ---------- Page ---------- */
 const SUBTITLE = `Chiffre d'affaires − charges − salaires − primes, puis ${HOLDING.pct} % reversés à ${HOLDING.name}. Clôturez chaque fin de semaine pour archiver et repartir de zéro.`;
 
-export function ComptaClient({ open, closings, error }: { open?: OpenPeriod; closings: Closing[]; error?: string }) {
+export function ComptaClient({ open, closings, error, canClose }: { open?: OpenPeriod; closings: Closing[]; error?: string; canClose: boolean }) {
   const router = useRouter();
   const toast = useToast();
   const [openKey, setOpenKey] = useState<string | null>(null);
@@ -412,9 +412,11 @@ export function ComptaClient({ open, closings, error }: { open?: OpenPeriod; clo
               <br />
               La clôture archive la semaine et remet les compteurs à zéro.
             </p>
-            <Button onClick={() => setConfirming(true)} icon={<LockSimple size={14} />}>
-              Clôturer la semaine
-            </Button>
+            {canClose && (
+              <Button onClick={() => setConfirming(true)} icon={<LockSimple size={14} />}>
+                Clôturer la semaine
+              </Button>
+            )}
           </div>
         </div>
       </section>

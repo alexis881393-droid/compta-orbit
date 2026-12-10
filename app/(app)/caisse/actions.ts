@@ -2,6 +2,7 @@
 
 import { must, withPerm } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
+import { can } from "@/lib/permissions";
 import type { Payment } from "@/lib/types";
 import { openPeriodData, statement } from "@/lib/ledger";
 
@@ -36,8 +37,10 @@ export async function createSale(input: {
   customer: string | null;
   note: string | null;
 }) {
-  return withPerm("caisse", async (me) =>
-    must(
+  return withPerm("caisse", async (me) => {
+    if (input.memberId && !can(me, "caisse_membre")) throw new Error("Vous n'avez pas le droit d'appliquer une carte membre.");
+    if (input.partnerId && !can(me, "caisse_partenaire")) throw new Error("Vous n'avez pas le droit d'appliquer un partenaire.");
+    return must(
       await db().rpc("create_sale", {
         p_employee: me.id,
         p_items: input.items,
@@ -47,6 +50,6 @@ export async function createSale(input: {
         p_customer: input.customer,
         p_note: input.note,
       }),
-    ) as string,
-  );
+    ) as string;
+  });
 }

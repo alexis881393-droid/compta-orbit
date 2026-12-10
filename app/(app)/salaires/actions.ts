@@ -57,7 +57,7 @@ export async function paySalary(p: {
   amount: number;
   note: string | null;
 }) {
-  return withPerm("salaires", async (me) => {
+  return withPerm("salaires_verser", async (me) => {
     if (p.amount < 0) throw new Error("Montant invalide");
     const c = must(await db().from("compta_closings").select("period_start, period_end").eq("id", p.closing_id).single()) as {
       period_start: string;
@@ -75,7 +75,7 @@ export async function paySalary(p: {
 }
 
 export async function deleteSalary(id: string) {
-  return withPerm("salaires", async () => {
+  return withPerm("salaires_verser", async () => {
     must(await db().from("salary_payments").delete().eq("id", id));
     return null;
   });
