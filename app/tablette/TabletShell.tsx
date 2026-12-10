@@ -24,6 +24,7 @@ export function TabletShell({ clientName, children }: { clientName: string | nul
               <OrbitMark size={34} />
               <span className="hidden font-display text-[13px] tracking-[0.4em] text-gilded sm:inline">L&apos;ORBIT</span>
             </Link>
+            {clientName ? (
             <nav className="mx-auto flex items-center gap-1 rounded-full border border-line/70 bg-coal/70 p-1">
               {LINKS.map(({ href, label, icon: Icon }) => (
                 <Link
@@ -40,6 +41,9 @@ export function TabletShell({ clientName, children }: { clientName: string | nul
                 </Link>
               ))}
             </nav>
+            ) : (
+              <span className="mx-auto" />
+            )}
             <Link
               href="/tablette/compte"
               className={cx(

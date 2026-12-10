@@ -82,6 +82,7 @@ export type DayInfo = {
 
 export async function dayInfo(day: string) {
   return run<DayInfo>(async () => {
+    await needClient();
     if (!isDay(day)) throw new Error("Date invalide.");
     const [events, taken] = await Promise.all([publicEvents(day, day), takenAround(day)]);
     return { events, taken, allowed: allowedCategories(events) };
@@ -90,6 +91,7 @@ export async function dayInfo(day: string) {
 
 export async function monthEvents(from: string, to: string) {
   return run(async () => {
+    await needClient();
     if (!isDay(from) || !isDay(to)) throw new Error("Date invalide.");
     return publicEvents(from, to);
   });
