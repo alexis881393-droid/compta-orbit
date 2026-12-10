@@ -9,6 +9,7 @@ import { fromInputDate, money, toInputDate } from "@/lib/format";
 import type { Product } from "@/lib/types";
 import { Button, Field, Modal, cx, useToast } from "@/components/ui";
 import { ProductMedia } from "@/components/product/ProductMedia";
+import { MiniCalendar } from "./MiniCalendar";
 
 /** Avantages restants de la carte du client connecté (product_id -> quantité). */
 export type CardPerks = { tierLabel: string; remaining: Record<string, number> } | null;
@@ -93,10 +94,6 @@ export function BookingModal({
       .filter((g) => g.list.length);
   }, [info, products]);
 
-  // Le produit choisi n'est plus proposé ce jour-là : on le retire
-  useEffect(() => {
-    if (product && info && !info.allowed[product.category as "vip" | "salle" | "privatisation"]) setProductId("");
-  }, [product, info]);
 
   useEffect(() => {
     if (product?.pricing === "minute") setDuration((d) => Math.max(d, product.min_qty, 15));
@@ -115,6 +112,8 @@ export function BookingModal({
           ? 0
           : Number(product.price);
   const conflict = product ? isTaken(product) : false;
+  // Le produit choisi n'est pas proposé ce jour-là (ex. espace VIP hors soirée) : on garde le choix et on prévient
+  const notToday = !!product && !!info && !info.allowed[product.category as "vip" | "salle" | "privatisation"];
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -165,9 +164,11 @@ export function BookingModal({
           {fixedDay ? (
             <p className="font-display text-[13px] tracking-[0.18em] text-gold-bright capitalize">{dayLong(day)}</p>
           ) : (
-            <Field label="Date">
-              <input type="date" className="field" required min={toInputDate(new Date())} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
-            </Field>
+            <div>
+              <span className="label">Choisissez le jour</span>
+              <MiniCalendar value={day} onChange={setDay} clubOnly={products.find((p) => p.id === presetProductId)?.category === "vip"} />
+              <p className="mt-3 font-display text-[13px] tracking-[0.18em] text-gold-bright capitalize">{dayLong(day)}</p>
+            </div>
           )}
 
           {info?.events.length ? (
@@ -268,6 +269,14 @@ export function BookingModal({
             </div>
           )}
 
+          {notToday && (
+            <p className="flex items-start gap-2 rounded-xl border border-gold/40 bg-gold/10 px-4 py-3 text-sm">
+              <Warning size={18} className="mt-0.5 shrink-0 text-gold" />
+              {product?.category === "vip"
+                ? `${product?.name} se réserve uniquement un soir de soirée boîte de nuit : choisissez un jour marqué dans le calendrier.`
+                : `${product?.name} n'est pas privatisable ce jour-là (soirée prévue) : choisissez un autre jour.`}
+            </p>
+          )}
           {conflict && (
             <p className="flex items-start gap-2 rounded-xl border border-crimson/40 bg-crimson/10 px-4 py-3 text-sm">
               <Warning size={18} className="mt-0.5 shrink-0 text-crimson" />
@@ -281,7 +290,7 @@ export function BookingModal({
             </p>
             <div className="flex gap-3">
               <Button type="button" variant="ghost" onClick={onClose}>Fermer</Button>
-              <Button type="submit" disabled={busy || !product || conflict}>
+              <Button type="submit" disabled={busy || !product || conflict || notToday}>
                 {busy ? "Envoi…" : product?.pricing === "devis" ? "Demander un devis" : "Envoyer la demande"}
               </Button>
             </div>
