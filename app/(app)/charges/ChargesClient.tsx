@@ -4,14 +4,14 @@ import { can } from "@/lib/permissions";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Trash } from "@phosphor-icons/react";
 import { addCharge, deleteCharge, listCharges } from "./actions";
-import { CHARGE_CATEGORIES, chargeLabel } from "@/lib/catalog";
+import { chargeLabel } from "@/lib/catalog";
 import { dateFr, money, periodRange, toInputDate } from "@/lib/format";
 import type { Charge, ChargeCategory, Me, Partner, Payment } from "@/lib/types";
 import { Bar, Button, Empty, Field, PageHeader, Panel, PeriodPicker, Stat, useToast } from "@/components/ui";
 
 const blank = () => ({
   label: "",
-  category: "stock_bar" as ChargeCategory,
+  category: "autre" as ChargeCategory,
   amount: "",
   spent_at: toInputDate(new Date()),
   supplier: "",
@@ -88,21 +88,11 @@ export function ChargesClient({ me, partners, staff }: { me: Me; partners: Partn
               <Field label="Libellé" className="col-span-2">
                 <input className="field" required value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} placeholder="Livraison spiritueux, facture électricité…" />
               </Field>
-              <Field label="Catégorie">
-                <select className="field" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as ChargeCategory })}>
-                  {CHARGE_CATEGORIES.map((c) => (
-                    <option key={c.key} value={c.key}>{c.label}</option>
-                  ))}
-                </select>
-              </Field>
               <Field label="Montant (N$)">
                 <input type="number" min={0} step="0.01" inputMode="decimal" className="field" required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
               </Field>
               <Field label="Date">
                 <input type="date" className="field" required value={form.spent_at} onChange={(e) => setForm({ ...form, spent_at: e.target.value })} />
-              </Field>
-              <Field label="Fournisseur">
-                <input className="field" value={form.supplier} onChange={(e) => setForm({ ...form, supplier: e.target.value })} />
               </Field>
               <Field label="Partenaire lié" className="col-span-2">
                 <select className="field" value={form.partner_id} onChange={(e) => setForm({ ...form, partner_id: e.target.value })}>
