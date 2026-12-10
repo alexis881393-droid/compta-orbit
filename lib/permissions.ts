@@ -66,7 +66,7 @@ export const PERMISSIONS = [
 
   // Partenaires
   { key: "partenaires", label: "Voir les avantages dont L'Orbit profite (lecture seule)", page: "partenaires", href: "/partenaires" },
-  { key: "partenaires_clients", label: "Voir aussi les partenaires qui profitent de L'Orbit et leurs chiffres", page: "partenaires" },
+  { key: "partenaires_clients", label: "Voir aussi les partenaires qui profitent de L'Orbit", page: "partenaires" },
   { key: "partenaires_gerer", label: "Ajouter et modifier tous les partenaires", page: "partenaires" },
 
   // Charges

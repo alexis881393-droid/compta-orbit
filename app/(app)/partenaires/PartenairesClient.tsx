@@ -2,17 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Plus, Phone, User } from "@phosphor-icons/react";
-import { partnersOverview, savePartner, type PartnerAgg } from "./actions";
-import { money, num } from "@/lib/format";
-import { weekBounds, type WeekRef } from "@/lib/weeks";
-import { WeekPicker } from "@/components/WeekPicker";
+import { partnersList, savePartner } from "./actions";
+import { num } from "@/lib/format";
 import type { Partner, PartnerSide } from "@/lib/types";
-import { Badge, Button, Empty, Field, Modal, PageHeader, Panel, Segmented, Stat, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Modal, PageHeader, Panel, Segmented, useToast } from "@/components/ui";
 
 type Draft = Omit<Partner, "id" | "created_at"> & { id?: string };
-type Agg = PartnerAgg;
-
-const ZERO: Agg = { sales: 0, revenue: 0, discount: 0, charges: 0 };
 
 const blank = (side: PartnerSide): Draft => ({
   name: "",
@@ -26,15 +21,6 @@ const blank = (side: PartnerSide): Draft => ({
   notes: "",
   active: true,
 });
-
-function Figure({ label, value, className = "text-bone" }: { label: string; value: React.ReactNode; className?: string }) {
-  return (
-    <div>
-      <dt className="text-[10px] tracking-[0.2em] text-ash uppercase">{label}</dt>
-      <dd className={`mt-0.5 ${className}`}>{value}</dd>
-    </div>
-  );
-}
 
 function Contact({ p }: { p: Partner }) {
   if (!p.contact_name && !p.phone) return null;
@@ -50,24 +36,21 @@ function Contact({ p }: { p: Partner }) {
   );
 }
 
-export function PartenairesClient({ weeks, canManage }: { weeks: WeekRef[]; canManage: boolean }) {
+export function PartenairesClient({ canManage }: { canManage: boolean }) {
   const toast = useToast();
-  const [week, setWeek] = useState<WeekRef>(weeks[0]);
   const [partners, setPartners] = useState<Partner[]>([]);
-  const [agg, setAgg] = useState<Record<string, Agg>>({});
   const [full, setFull] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const res = await partnersOverview(weekBounds(week));
+    const res = await partnersList();
     if (!res.ok) return toast(res.error, "err");
     setPartners(res.data.partners);
-    setAgg(res.data.agg);
     setFull(res.data.full);
     setLoaded(true);
-  }, [week, toast]);
+  }, [toast]);
   useEffect(() => {
     load();
   }, [load]);
@@ -87,8 +70,6 @@ export function PartenairesClient({ weeks, canManage }: { weeks: WeekRef[]; canM
 
   const clients = partners.filter((p) => p.side !== "orbit");
   const providers = partners.filter((p) => p.side === "orbit");
-  const sum = (list: Partner[], f: (a: Agg, p: Partner) => number) => list.reduce((s, p) => s + f(agg[p.id] ?? ZERO, p), 0);
-  const commissionOf = (a: Agg, p: Partner) => (a.revenue * Number(p.commission_pct)) / 100;
 
   const edit = (p: Partner) =>
     canManage && (
@@ -104,16 +85,12 @@ export function PartenairesClient({ weeks, canManage }: { weeks: WeekRef[]; canM
         subtitle={
           full
             ? "Deux sens de partenariat : ceux qui profitent de L'Orbit, et ceux dont L'Orbit profite."
-            : "Les avantages dont L'Orbit profite chez ses partenaires."
+            : "Les avantages dont vous profitez chez nos partenaires."
         }
       />
 
       {full && (
         <>
-          <div className="mb-10">
-            <WeekPicker weeks={weeks} value={week.id} onChange={setWeek} />
-          </div>
-
           {/* Partie 1 : le partenaire profite de L'Orbit */}
           <section className="mb-16">
             <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
@@ -125,17 +102,11 @@ export function PartenairesClient({ weeks, canManage }: { weeks: WeekRef[]; canM
                 <Button onClick={() => setDraft(blank("client"))} icon={<Plus size={14} />}>Ajouter</Button>
               )}
             </div>
-            <div className="mb-8 grid gap-4 sm:grid-cols-3">
-              <Stat label="CA apporté" value={money(sum(clients, (a) => a.revenue))} accent="gold" />
-              <Stat label="Remises accordées" value={money(sum(clients, (a) => a.discount))} />
-              <Stat label="Commissions dues" value={money(sum(clients, commissionOf))} accent="crimson" />
-            </div>
             {!clients.length ? (
               <Empty title="Aucun partenaire">Aucun partenaire ne profite encore de L&apos;Orbit.</Empty>
             ) : (
               <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
                 {clients.map((p) => {
-                  const a = agg[p.id] ?? ZERO;
                   return (
                     <Panel key={p.id} coreClassName={p.active ? "" : "opacity-55"}>
                       <div className="flex items-start justify-between gap-3">
@@ -151,12 +122,6 @@ export function PartenairesClient({ weeks, canManage }: { weeks: WeekRef[]; canM
                       </div>
                       <Contact p={p} />
                       {p.notes && <p className="mt-3 text-sm text-bone/80">{p.notes}</p>}
-                      <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-line/60 pt-4 text-sm">
-                        <Figure label="Ventes" value={a.sales} />
-                        <Figure label="CA apporté" value={money(a.revenue)} className="font-display text-gilded" />
-                        <Figure label="Remises" value={money(a.discount)} />
-                        <Figure label="Commission due" value={money(commissionOf(a, p))} className="text-crimson" />
-                      </dl>
                       {edit(p)}
                     </Panel>
                   );
@@ -172,17 +137,12 @@ export function PartenairesClient({ weeks, canManage }: { weeks: WeekRef[]; canM
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0 flex-1">
             <h2 className="rule-title">L&apos;Orbit en profite</h2>
-            <p className="mt-2 text-sm text-ash">Les avantages que nos partenaires accordent à L&apos;Orbit.</p>
+            <p className="mt-2 text-sm text-ash">Les avantages dont vous profitez chez nos partenaires.</p>
           </div>
           {canManage && (
             <Button onClick={() => setDraft(blank("orbit"))} icon={<Plus size={14} />}>Ajouter</Button>
           )}
         </div>
-        {full && (
-          <div className="mb-8 grid gap-4 sm:grid-cols-3">
-            <Stat label="Charges chez ces partenaires" value={money(sum(providers, (a) => a.charges))} />
-          </div>
-        )}
         {!providers.length ? (
           loaded && <Empty title="Aucun avantage">Aucun partenaire n&apos;accorde encore d&apos;avantage à L&apos;Orbit.</Empty>
         ) : (
@@ -201,11 +161,6 @@ export function PartenairesClient({ weeks, canManage }: { weeks: WeekRef[]; canM
                 </div>
                 <Contact p={p} />
                 {p.notes && <p className="mt-3 text-sm text-bone/80">{p.notes}</p>}
-                {full && (
-                  <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-line/60 pt-4 text-sm">
-                    <Figure label="Charges de la semaine" value={money((agg[p.id] ?? ZERO).charges)} />
-                  </dl>
-                )}
                 {edit(p)}
               </Panel>
             ))}
