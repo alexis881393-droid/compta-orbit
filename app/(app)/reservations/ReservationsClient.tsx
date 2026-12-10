@@ -3,7 +3,7 @@
 import { can } from "@/lib/permissions";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CaretLeft, CaretRight, Plus, Phone, UsersThree, Clock, Warning } from "@phosphor-icons/react";
-import { deleteReservation, listReservations, saveReservation, setReservationStatus, settleReservation } from "./actions";
+import { deleteReservation, listRequests, listReservations, saveReservation, setReservationStatus, settleReservation } from "./actions";
 import { categoryLabel, RESA_STATUS } from "@/lib/catalog";
 import { addDays, dateFr, fromInputDate, money, timeFr, toInputDate } from "@/lib/format";
 import type { Me, Product, Reservation, ResaStatus } from "@/lib/types";
@@ -58,6 +58,19 @@ export function ReservationsClient({ me, spaces, staff }: { me: Me; spaces: Prod
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [payFor, setPayFor] = useState<Reservation | null>(null);
+  const [requests, setRequests] = useState<Reservation[]>([]);
+
+  const loadRequests = useCallback(async () => {
+    const r = await listRequests();
+    if (r.ok) setRequests(r.data);
+  }, []);
+
+  // Les demandes de la tablette publique arrivent en direct (rafraîchies toutes les 20 s)
+  useEffect(() => {
+    loadRequests();
+    const t = setInterval(loadRequests, 20000);
+    return () => clearInterval(t);
+  }, [loadRequests]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -68,7 +81,8 @@ export function ReservationsClient({ me, spaces, staff }: { me: Me; spaces: Prod
     if (!r.ok) toast(r.error, "err");
     setRows(r.ok ? r.data : []);
     setLoading(false);
-  }, [date, span, toast]);
+    loadRequests();
+  }, [date, span, toast, loadRequests]);
 
   useEffect(() => {
     load();
@@ -182,6 +196,68 @@ export function ReservationsClient({ me, spaces, staff }: { me: Me; spaces: Prod
 
   const grouped = ["vip", "salle", "privatisation"] as const;
 
+  const renderCard = (r: Reservation) => {
+    const st = RESA_STATUS[r.status];
+    const end = new Date(new Date(r.starts_at).getTime() + r.duration_min * 60000);
+    return (
+      <Panel key={r.id} coreClassName={cx(r.status === "annulee" && "opacity-55", r.status === "en_attente" && "ring-1 ring-crimson/40")}>
+        <div className="flex items-start gap-4">
+          <div className="text-center">
+            <p className="font-display text-lg tracking-wider text-gold-bright">{timeFr(r.starts_at)}</p>
+            <p className="text-[11px] text-ash">→ {timeFr(end)}</p>
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-display text-[12px] tracking-[0.16em] text-bone uppercase">{r.space}</p>
+              <Badge tone={st.tone}>{st.label}</Badge>
+              {r.source === "tablette" && <Badge tone="gold">Tablette</Badge>}
+              {Number(r.included_qty) > 0 && <Badge tone="jade">Compris carte</Badge>}
+            </div>
+            <p className="mt-2 text-sm text-bone">{r.customer_name}</p>
+            <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ash">
+              <span className="inline-flex items-center gap-1.5">
+                <UsersThree size={13} weight="light" /> {r.guests}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Clock size={13} weight="light" /> {r.duration_min} min
+              </span>
+              {r.phone && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Phone size={13} weight="light" /> {r.phone}
+                </span>
+              )}
+              <span>{r.source === "tablette" ? "Demande client" : `Par ${staff[r.employee_id ?? ""] ?? "—"}`}</span>
+            </div>
+            {r.note && <p className="mt-2 text-xs italic text-ash">{r.note}</p>}
+          </div>
+          <p className="shrink-0 font-display text-[15px] text-crimson">{Number(r.price) > 0 ? money(r.price) : Number(r.included_qty) > 0 ? "Offert" : "Devis"}</p>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2 border-t border-line/60 pt-3">
+          {canStatus && r.status === "en_attente" && (
+            <Button size="sm" variant="outline" onClick={() => setStatus(r, "confirmee")}>Accepter</Button>
+          )}
+          {canSettle && !r.sale_id && Number(r.price) > 0 && ["confirmee", "arrivee"].includes(r.status) && (
+            <Button size="sm" onClick={() => setPayFor(r)}>Facturer</Button>
+          )}
+          {canStatus && ["confirmee", "facturee"].includes(r.status) && (
+            <Button size="sm" variant="outline" onClick={() => setStatus(r, "arrivee")}>En cours</Button>
+          )}
+          {canStatus && r.status === "arrivee" && (
+            <Button size="sm" variant="outline" onClick={() => setStatus(r, "terminee")}>Clôturer</Button>
+          )}
+          {canCreate && <Button size="sm" variant="ghost" onClick={() => edit(r)}>Modifier</Button>}
+          {canStatus && r.status !== "annulee" && r.status !== "terminee" && !r.sale_id && (
+            <Button size="sm" variant="ghost" onClick={() => setStatus(r, "annulee")}>{r.status === "en_attente" ? "Refuser" : "Annuler"}</Button>
+          )}
+          {can(me, "reservations_supprimer") && !r.sale_id && (
+            <Button size="sm" variant="ghost" className="hover:!text-crimson" onClick={() => remove(r)}>Supprimer</Button>
+          )}
+        </div>
+      </Panel>
+    );
+  };
+
+
   return (
     <>
       <PageHeader
@@ -196,6 +272,22 @@ export function ReservationsClient({ me, spaces, staff }: { me: Me; spaces: Prod
         }
       />
 
+
+      {requests.length > 0 && (
+        <section className="mb-14">
+          <h2 className="rule-title mb-6">
+            Demandes à traiter <span className="ml-2 rounded-full bg-crimson px-2 py-0.5 text-[11px] text-bone">{requests.length}</span>
+          </h2>
+          <div className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">
+            {requests.map((r) => (
+              <div key={r.id}>
+                <p className="mb-2 text-xs capitalize text-gold/80">{dateFr(r.starts_at)}</p>
+                {renderCard(r)}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <h2 className="rule-title mb-6">Planning</h2>
       <div className="mb-8 flex flex-wrap items-center gap-3">
@@ -235,65 +327,7 @@ export function ReservationsClient({ me, spaces, staff }: { me: Me; spaces: Prod
             <section key={day}>
               <h2 className="rule-title mb-6">{dateFr(fromInputDate(day))}</h2>
               <div className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">
-                {list.map((r) => {
-                  const st = RESA_STATUS[r.status];
-                  const end = new Date(new Date(r.starts_at).getTime() + r.duration_min * 60000);
-                  return (
-                    <Panel key={r.id} coreClassName={cx(r.status === "annulee" && "opacity-55")}>
-                      <div className="flex items-start gap-4">
-                        <div className="text-center">
-                          <p className="font-display text-lg tracking-wider text-gold-bright">{timeFr(r.starts_at)}</p>
-                          <p className="text-[11px] text-ash">→ {timeFr(end)}</p>
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="font-display text-[12px] tracking-[0.16em] text-bone uppercase">{r.space}</p>
-                            <Badge tone={st.tone}>{st.label}</Badge>
-                            {r.sale_id && <Badge tone="jade">Encaissée</Badge>}
-                          </div>
-                          <p className="mt-2 text-sm text-bone">{r.customer_name}</p>
-                          <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ash">
-                            <span className="inline-flex items-center gap-1.5">
-                              <UsersThree size={13} weight="light" /> {r.guests}
-                            </span>
-                            <span className="inline-flex items-center gap-1.5">
-                              <Clock size={13} weight="light" /> {r.duration_min} min
-                            </span>
-                            {r.phone && (
-                              <span className="inline-flex items-center gap-1.5">
-                                <Phone size={13} weight="light" /> {r.phone}
-                              </span>
-                            )}
-                            <span>Par {staff[r.employee_id ?? ""] ?? "—"}</span>
-                          </div>
-                          {r.note && <p className="mt-2 text-xs italic text-ash">{r.note}</p>}
-                        </div>
-                        <p className="shrink-0 font-display text-[15px] text-crimson">{Number(r.price) > 0 ? money(r.price) : "Devis"}</p>
-                      </div>
-                      <div className="mt-4 flex flex-wrap gap-2 border-t border-line/60 pt-3">
-                        {canStatus && r.status === "en_attente" && (
-                          <Button size="sm" variant="outline" onClick={() => setStatus(r, "confirmee")}>Confirmer</Button>
-                        )}
-                        {canStatus && (r.status === "confirmee" || r.status === "en_attente") && (
-                          <Button size="sm" variant="outline" onClick={() => setStatus(r, "arrivee")}>Client arrivé</Button>
-                        )}
-                        {canStatus && r.status === "arrivee" && (
-                          <Button size="sm" variant="outline" onClick={() => setStatus(r, "terminee")}>Terminer</Button>
-                        )}
-                        {canSettle && !r.sale_id && r.status !== "annulee" && (
-                          <Button size="sm" onClick={() => setPayFor(r)}>Encaisser</Button>
-                        )}
-                        {canCreate && <Button size="sm" variant="ghost" onClick={() => edit(r)}>Modifier</Button>}
-                        {canStatus && r.status !== "annulee" && !r.sale_id && (
-                          <Button size="sm" variant="ghost" onClick={() => setStatus(r, "annulee")}>Annuler</Button>
-                        )}
-                        {can(me, "reservations_supprimer") && !r.sale_id && (
-                          <Button size="sm" variant="ghost" className="hover:!text-crimson" onClick={() => remove(r)}>Supprimer</Button>
-                        )}
-                      </div>
-                    </Panel>
-                  );
-                })}
+                {list.map(renderCard)}
               </div>
             </section>
           ))}

@@ -75,8 +75,12 @@ export type MemberTier = {
   places: number | null;
   access: string;
   perks: string[];
+  /** Réservations comprises chaque mois : qty en unités, ou en minutes pour une salle à la minute. */
+  included?: TierIncluded[];
   sort: number;
 };
+
+export type TierIncluded = { product_id: string; qty: number };
 
 export type MemberCard = {
   id: string;
@@ -90,6 +94,7 @@ export type MemberCard = {
   expires_at: string;
   employee_id: string | null;
   note: string | null;
+  client_id?: string | null;
   created_at: string;
 };
 
@@ -112,7 +117,7 @@ export type Partner = {
 
 export type PartnerSide = "client" | "orbit";
 
-export type ResaStatus = "en_attente" | "confirmee" | "arrivee" | "terminee" | "annulee";
+export type ResaStatus = "en_attente" | "confirmee" | "facturee" | "arrivee" | "terminee" | "annulee";
 
 export type Reservation = {
   id: string;
@@ -128,8 +133,29 @@ export type Reservation = {
   employee_id: string | null;
   sale_id: string | null;
   note: string | null;
+  client_id?: string | null;
+  card_id?: string | null;
+  included_qty?: number;
+  source?: "equipe" | "tablette";
   created_at: string;
 };
+
+export type Client = { id: string; full_name: string; phone: string; created_at: string };
+
+export type CardRequestStatus = "demande" | "acceptee" | "refusee" | "activee";
+
+export type CardRequest = {
+  id: string;
+  client_id: string;
+  tier: TierKey;
+  social_score: number;
+  status: CardRequestStatus;
+  card_id: string | null;
+  created_at: string;
+  client?: { full_name: string; phone: string } | null;
+};
+
+export type EventKind = "club" | "autre";
 
 export type Payment = "especes" | "banque";
 export type SaleSource = "caisse" | "reservation" | "carte";

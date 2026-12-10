@@ -3,9 +3,10 @@
 import { can } from "@/lib/permissions";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, MagnifyingGlass, Diamond } from "@phosphor-icons/react";
-import { createCard, listCards, renewCard, setCardStatus } from "./actions";
+import { activateCardRequest, answerCardRequest, createCard, listCardRequests, listCards, renewCard, setCardStatus } from "./actions";
+import { CARD_REQUEST_STATUS } from "@/lib/catalog";
 import { dateFr, money, num, toInputDate } from "@/lib/format";
-import type { Me, MemberCard, MemberTier, Payment, TierKey } from "@/lib/types";
+import type { CardRequest, Me, MemberCard, MemberTier, Payment, TierKey } from "@/lib/types";
 import { Badge, Button, Empty, Field, Modal, PageHeader, Segmented, cx, useToast } from "@/components/ui";
 import { MemberCardVisual } from "@/components/product/MemberCardVisual";
 
@@ -22,16 +23,48 @@ export function CartesClient({ me, tiers, staff }: { me: Me; tiers: MemberTier[]
   const [form, setForm] = useState<{ holder: string; phone: string; tier: TierKey; score: number; note: string; payment: Payment } | null>(null);
   const [renew, setRenew] = useState<MemberCard | null>(null);
   const [busy, setBusy] = useState(false);
+  const [requests, setRequests] = useState<CardRequest[]>([]);
+  const [activating, setActivating] = useState<{ req: CardRequest; score: number } | null>(null);
+  const canHandle = can(me, "cartes_creer");
+
+  const loadRequests = useCallback(async () => {
+    const r = await listCardRequests();
+    if (r.ok) setRequests(r.data);
+  }, []);
 
   const load = useCallback(async () => {
     const r = await listCards();
     if (!r.ok) toast(r.error, "err");
     setCards(r.ok ? r.data : []);
     setLoading(false);
-  }, [toast]);
+    loadRequests();
+  }, [toast, loadRequests]);
   useEffect(() => {
     load();
-  }, [load]);
+    // Les demandes de la tablette publique arrivent en direct
+    const t = setInterval(loadRequests, 20000);
+    return () => clearInterval(t);
+  }, [load, loadRequests]);
+
+  async function answer(req: CardRequest, status: "acceptee" | "refusee") {
+    const r = await answerCardRequest(req.id, status);
+    if (!r.ok) return toast(r.error, "err");
+    toast(status === "acceptee" ? "Demande acceptée : la carte s'active au règlement" : "Demande refusée");
+    loadRequests();
+  }
+
+  async function activate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activating) return;
+    setBusy(true);
+    const r = await activateCardRequest(activating.req.id, activating.score);
+    setBusy(false);
+    if (!r.ok) return toast(r.error, "err");
+    const t = tierOf(activating.req.tier);
+    toast(`Carte ${t.label} activée · ${money(t.price)} encaissés`);
+    setActivating(null);
+    load();
+  }
 
   const tierOf = (k: TierKey) => tiers.find((t) => t.tier === k)!;
   const usedBy = (k: TierKey) => cards.filter((c) => c.tier === k && isValid(c)).length;
@@ -95,6 +128,44 @@ export function CartesClient({ me, tiers, staff }: { me: Me; tiers: MemberTier[]
           ) : undefined
         }
       />
+
+      {requests.length > 0 && (
+        <section className="mb-14">
+          <h2 className="rule-title mb-6">
+            Demandes d&apos;abonnement <span className="ml-2 rounded-full bg-crimson px-2 py-0.5 text-[11px] text-bone">{requests.length}</span>
+          </h2>
+          <ul className="space-y-3">
+            {requests.map((req) => {
+              const t = tierOf(req.tier);
+              const st = CARD_REQUEST_STATUS[req.status];
+              return (
+                <li key={req.id} className="flex flex-wrap items-center gap-4 rounded-2xl border border-line/70 bg-coal/60 px-5 py-4">
+                  <MemberCardVisual tier={req.tier} label={t.label} className="w-24 shrink-0 rounded-md" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm text-bone">{req.client?.full_name ?? "Client"}</p>
+                    <p className="mt-1 text-xs text-ash">
+                      {req.client?.phone} · {num(req.social_score)} SC déclarés · le {dateFr(req.created_at)}
+                    </p>
+                  </div>
+                  <Badge tone={st.tone}>{st.label}</Badge>
+                  {canHandle && req.status === "demande" && (
+                    <>
+                      <Button size="sm" variant="outline" onClick={() => answer(req, "acceptee")}>Accepter</Button>
+                      <Button size="sm" variant="ghost" onClick={() => answer(req, "refusee")}>Refuser</Button>
+                    </>
+                  )}
+                  {canHandle && req.status === "acceptee" && (
+                    <>
+                      <Button size="sm" onClick={() => setActivating({ req, score: req.social_score })}>Activer après règlement</Button>
+                      <Button size="sm" variant="ghost" onClick={() => answer(req, "refusee")}>Refuser</Button>
+                    </>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       {/* Les trois cartes */}
       <section className="mb-16 grid gap-6 md:grid-cols-3">
@@ -283,6 +354,23 @@ export function CartesClient({ me, tiers, staff }: { me: Me; tiers: MemberTier[]
               <Button onClick={doRenew} disabled={busy}>Encaisser et prolonger d&apos;un mois</Button>
             </div>
           </div>
+        )}
+      </Modal>
+      <Modal open={!!activating} onClose={() => setActivating(null)} title="Activer la carte">
+        {activating && (
+          <form onSubmit={activate} className="space-y-5">
+            <p className="text-sm text-ash">
+              Carte {tierOf(activating.req.tier).label} au nom de <span className="text-bone">{activating.req.client?.full_name}</span>. Le premier mois,{" "}
+              {money(tierOf(activating.req.tier).price)}, est encaissé à votre nom.
+            </p>
+            <Field label="Score social vérifié (SC)">
+              <input type="number" min={0} className="field" required value={activating.score} onChange={(e) => setActivating({ ...activating, score: Number(e.target.value) || 0 })} />
+            </Field>
+            <div className="flex justify-end gap-3">
+              <Button type="button" variant="ghost" onClick={() => setActivating(null)}>Fermer</Button>
+              <Button type="submit" disabled={busy}>Encaisser et activer</Button>
+            </div>
+          </form>
         )}
       </Modal>
     </>

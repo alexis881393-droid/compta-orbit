@@ -4,11 +4,26 @@ import { must, withPerm } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
 import type { Payment, Reservation, ResaStatus } from "@/lib/types";
 
-const STATUSES: ResaStatus[] = ["en_attente", "confirmee", "arrivee", "terminee", "annulee"];
+const STATUSES: ResaStatus[] = ["en_attente", "confirmee", "facturee", "arrivee", "terminee", "annulee"];
 
 export async function listReservations(gteIso: string, ltIso: string) {
   return withPerm("reservations", async () =>
     must(await db().from("reservations").select("*").gte("starts_at", gteIso).lt("starts_at", ltIso).order("starts_at")) as Reservation[],
+  );
+}
+
+/** Demandes à traiter (tablette publique ou saisies « demande »), à venir. */
+export async function listRequests() {
+  return withPerm("reservations", async () =>
+    must(
+      await db()
+        .from("reservations")
+        .select("*")
+        .eq("status", "en_attente")
+        .gte("starts_at", new Date(Date.now() - 12 * 3600e3).toISOString())
+        .order("starts_at")
+        .limit(100),
+    ) as Reservation[],
   );
 }
 

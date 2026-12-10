@@ -2,7 +2,7 @@
 
 import { must, withPerm } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
-import type { MemberCard, Payment, TierKey } from "@/lib/types";
+import type { CardRequest, MemberCard, Payment, TierKey } from "@/lib/types";
 import { can } from "@/lib/permissions";
 
 export async function listCards() {
@@ -41,5 +41,65 @@ export async function setCardStatus(id: string, status: "active" | "suspendue") 
     if (status !== "active" && status !== "suspendue") throw new Error("Statut invalide");
     must(await db().from("member_cards").update({ status }).eq("id", id));
     return null;
+  });
+}
+
+// ---------------------------------------------------------------
+// Demandes d'abonnement venues de la tablette publique
+// ---------------------------------------------------------------
+export async function listCardRequests() {
+  return withPerm("cartes", async () =>
+    must(
+      await db()
+        .from("card_requests")
+        .select("*, client:clients(full_name, phone)")
+        .in("status", ["demande", "acceptee"])
+        .order("created_at"),
+    ) as CardRequest[],
+  );
+}
+
+export async function answerCardRequest(id: string, status: "acceptee" | "refusee") {
+  return withPerm("cartes_creer", async (me) => {
+    if (status !== "acceptee" && status !== "refusee") throw new Error("Statut invalide");
+    must(
+      await db()
+        .from("card_requests")
+        .update({ status, handled_by: me.id, updated_at: new Date().toISOString() })
+        .eq("id", id)
+        .in("status", ["demande", "acceptee"]),
+    );
+    return null;
+  });
+}
+
+/** Après règlement du premier mois : crée la carte au nom du client et la relie à son compte. */
+export async function activateCardRequest(id: string, score: number) {
+  return withPerm("cartes_creer", async (me) => {
+    const sb = db();
+    const req = must(await sb.from("card_requests").select("*, client:clients(full_name, phone)").eq("id", id).single()) as CardRequest;
+    if (req.status !== "acceptee") throw new Error("Acceptez d'abord la demande.");
+    const client = Array.isArray(req.client) ? req.client[0] : req.client;
+    if (!client) throw new Error("Compte client introuvable.");
+    const s = Math.max(0, Math.round(Number(score) || 0));
+    if (!can(me, "cartes_direction")) {
+      const { data: t } = await sb.from("member_tiers").select("min_score").eq("tier", req.tier).maybeSingle();
+      const min = Number((t as { min_score?: number } | null)?.min_score ?? 0);
+      if (s < min) throw new Error(`Score social insuffisant : ${min} SC minimum.`);
+    }
+    const cardId = must(
+      await sb.rpc("create_member_card", {
+        p_employee: me.id,
+        p_holder: client.full_name,
+        p_phone: client.phone,
+        p_tier: req.tier,
+        p_score: s,
+        p_payment: "especes",
+        p_note: "Demande depuis la tablette",
+      }),
+    ) as string;
+    must(await sb.from("member_cards").update({ client_id: req.client_id }).eq("id", cardId));
+    must(await sb.from("card_requests").update({ status: "activee", card_id: cardId, handled_by: me.id, updated_at: new Date().toISOString() }).eq("id", id));
+    return cardId;
   });
 }

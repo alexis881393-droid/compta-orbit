@@ -38,8 +38,45 @@ export async function readSession(): Promise<string | null> {
   const expected = sign(payload);
   if (sig.length !== expected.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
   try {
-    const { sub, exp } = JSON.parse(Buffer.from(payload, "base64url").toString());
-    if (typeof sub !== "string" || typeof exp !== "number" || Date.now() > exp) return null;
+    const { sub, kind, exp } = JSON.parse(Buffer.from(payload, "base64url").toString());
+    // Un cookie client (tablette) ne vaut jamais session employé
+    if (kind === "client" || typeof sub !== "string" || typeof exp !== "number" || Date.now() > exp) return null;
+    return sub;
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------
+// Session client (tablette publique), cookie séparé de celle des employés
+// ---------------------------------------------------------------
+export const CLIENT_COOKIE = "orbit_client";
+
+export async function setClientSession(clientId: string) {
+  const payload = Buffer.from(JSON.stringify({ sub: clientId, kind: "client", exp: Date.now() + MAX_AGE * 1000 })).toString("base64url");
+  (await cookies()).set(CLIENT_COOKIE, `${payload}.${sign(payload)}`, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: MAX_AGE,
+  });
+}
+
+export async function clearClientSession() {
+  (await cookies()).delete(CLIENT_COOKIE);
+}
+
+export async function readClientSession(): Promise<string | null> {
+  const raw = (await cookies()).get(CLIENT_COOKIE)?.value;
+  if (!raw) return null;
+  const [payload, sig] = raw.split(".");
+  if (!payload || !sig) return null;
+  const expected = sign(payload);
+  if (sig.length !== expected.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  try {
+    const { sub, kind, exp } = JSON.parse(Buffer.from(payload, "base64url").toString());
+    if (kind !== "client" || typeof sub !== "string" || typeof exp !== "number" || Date.now() > exp) return null;
     return sub;
   } catch {
     return null;

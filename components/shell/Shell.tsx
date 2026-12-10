@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CashRegister,
   CalendarStar,
@@ -21,7 +21,8 @@ import { NAV } from "@/lib/nav";
 import { can, homePath } from "@/lib/permissions";
 import type { Me } from "@/lib/types";
 import { OrbitMark, Wordmark } from "@/components/Logo";
-import { ToastProvider, cx } from "@/components/ui";
+import { ToastProvider, cx, useToast } from "@/components/ui";
+import { notifCounts, type NotifCounts } from "@/app/(app)/notif-actions";
 
 const ICONS: Record<string, React.ElementType> = {
   "/caisse": CashRegister,
@@ -43,7 +44,41 @@ const GROUPS = [
   { key: "direction", label: "Direction" },
 ] as const;
 
-function NavList({ me, onNavigate, stagger }: { me: Me; onNavigate?: () => void; stagger?: boolean }) {
+const NOTIF_TEXT: Record<string, string> = {
+  "/reservations": "Nouvelle demande de réservation",
+  "/cartes": "Nouvelle demande de carte membre",
+};
+
+/** Surveille les demandes de la tablette publique toutes les 20 s et prévient l'équipe. */
+function NotifWatcher({ onChange }: { onChange: (c: NotifCounts) => void }) {
+  const toast = useToast();
+  const prev = useRef<NotifCounts | null>(null);
+  useEffect(() => {
+    let live = true;
+    const tick = async () => {
+      try {
+        const c = await notifCounts();
+        if (!live) return;
+        if (prev.current) {
+          for (const [k, n] of Object.entries(c)) if (n > (prev.current[k] ?? 0) && NOTIF_TEXT[k]) toast(NOTIF_TEXT[k]);
+        }
+        prev.current = c;
+        onChange(c);
+      } catch {
+        /* réseau coupé : on réessaie au prochain tour */
+      }
+    };
+    tick();
+    const t = setInterval(tick, 20000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [onChange, toast]);
+  return null;
+}
+
+function NavList({ me, counts, onNavigate, stagger }: { me: Me; counts: NotifCounts; onNavigate?: () => void; stagger?: boolean }) {
   const pathname = usePathname();
   let i = 0;
   return (
@@ -73,7 +108,11 @@ function NavList({ me, onNavigate, stagger }: { me: Me; onNavigate?: () => void;
                       {active && <span className="absolute left-0 top-1/2 h-5 w-px -translate-y-1/2 bg-gold" />}
                       <Icon size={19} weight={active ? "regular" : "light"} />
                       <span>{n.label}</span>
-                      {active && <span className="ml-auto size-1.5 rotate-45 bg-crimson" />}
+                      {counts[n.href] ? (
+                        <span className="ml-auto grid min-w-5 place-items-center rounded-full bg-crimson px-1.5 py-0.5 text-[10px] leading-none text-bone">{counts[n.href]}</span>
+                      ) : (
+                        active && <span className="ml-auto size-1.5 rotate-45 bg-crimson" />
+                      )}
                     </Link>
                   </li>
                 );
@@ -111,6 +150,8 @@ function UserCard({ me }: { me: Me }) {
 
 export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [counts, setCounts] = useState<NotifCounts>({});
+  const pending = Object.values(counts).reduce((s, n) => s + n, 0);
   const pathname = usePathname();
   useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
@@ -119,6 +160,7 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
 
   return (
     <ToastProvider>
+      <NotifWatcher onChange={setCounts} />
       <div className="relative z-[2] min-h-[100dvh] lg:pl-[272px]">
         {/* Rail desktop */}
         <aside className="fixed inset-y-0 left-0 z-30 hidden w-[272px] flex-col border-r border-line/70 bg-coal/90 px-4 pb-4 pt-7 lg:flex">
@@ -130,7 +172,7 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
             </div>
           </Link>
           <div className="-mx-1 flex-1 overflow-y-auto px-1">
-            <NavList me={me} />
+            <NavList me={me} counts={counts} />
           </div>
           <UserCard me={me} />
         </aside>
@@ -151,13 +193,14 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
             >
               <span className={cx("absolute h-px w-4 bg-bone transition-transform duration-500 ease-orbit", open ? "rotate-45" : "-translate-y-[3px]")} />
               <span className={cx("absolute h-px w-4 bg-bone transition-transform duration-500 ease-orbit", open ? "-rotate-45" : "translate-y-[3px]")} />
+              {pending > 0 && !open && <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-crimson" />}
             </button>
           </div>
         </div>
         {open && (
           <div className="fixed inset-0 z-20 flex flex-col overflow-y-auto bg-ink/90 px-5 pb-6 pt-24 backdrop-blur-2xl lg:hidden">
             <div className="flex-1">
-              <NavList me={me} stagger onNavigate={() => setOpen(false)} />
+              <NavList me={me} counts={counts} stagger onNavigate={() => setOpen(false)} />
             </div>
             <div className="mt-8">
               <UserCard me={me} />

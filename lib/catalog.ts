@@ -18,13 +18,22 @@ export const categoryLabel = (k: string | null | undefined) =>
 /** Catégories réservables depuis la page Réservations. */
 export const RESERVABLE: Category[] = ["vip", "salle", "privatisation"];
 
+/** Parcours : demande → acceptée → facturée → en cours → clôturée. */
 export const RESA_STATUS: Record<ResaStatus, { label: string; tone: "gold" | "crimson" | "jade" | "ash" }> = {
-  en_attente: { label: "En attente", tone: "ash" },
-  confirmee: { label: "Confirmée", tone: "gold" },
-  arrivee: { label: "Client arrivé", tone: "jade" },
-  terminee: { label: "Terminée", tone: "ash" },
+  en_attente: { label: "Demande de réservation", tone: "crimson" },
+  confirmee: { label: "Demande acceptée", tone: "gold" },
+  facturee: { label: "Facturée", tone: "jade" },
+  arrivee: { label: "En cours", tone: "jade" },
+  terminee: { label: "Clôturée", tone: "ash" },
   annulee: { label: "Annulée", tone: "crimson" },
 };
+
+export const CARD_REQUEST_STATUS = {
+  demande: { label: "Demande reçue", tone: "crimson" },
+  acceptee: { label: "Acceptée · en attente du règlement", tone: "gold" },
+  refusee: { label: "Refusée", tone: "ash" },
+  activee: { label: "Activée", tone: "jade" },
+} as const;
 
 export const SOURCES: Record<SaleSource, string> = {
   caisse: "Caisse",

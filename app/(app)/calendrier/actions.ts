@@ -14,6 +14,7 @@ export type CalEvent = {
   description: string | null;
   event_date: string;
   start_time: string | null;
+  kind?: "club" | "autre";
   image_url: string | null;
   created_by: string | null;
   attendance: { employee_id: string; status: Presence }[];
@@ -52,7 +53,7 @@ export async function calendarData(r: { gteIso: string; ltIso: string; from: str
         : null,
       sb
         .from("events")
-        .select("id, title, description, event_date, start_time, image_path, created_by, attendance:event_attendance(employee_id, status)")
+        .select("id, title, description, event_date, start_time, kind, image_path, created_by, attendance:event_attendance(employee_id, status)")
         .gte("event_date", r.from)
         .lte("event_date", r.to)
         .order("start_time"),
@@ -93,6 +94,7 @@ export async function saveEvent(form: FormData) {
       description: String(form.get("description") ?? "").trim() || null,
       event_date,
       start_time: String(form.get("start_time") ?? "") || null,
+      kind: form.get("kind") === "autre" ? "autre" : "club",
     };
 
     const sb = db();

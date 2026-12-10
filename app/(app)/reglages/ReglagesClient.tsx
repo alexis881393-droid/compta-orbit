@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash } from "@phosphor-icons/react";
 import { deleteGrade as deleteGradeAction, deleteProduct as deleteProductAction, patchProduct, saveGrade as saveGradeAction, saveProduct as saveProductAction, saveTier as saveTierAction } from "./actions";
-import { CATEGORIES, categoryLabel } from "@/lib/catalog";
+import { CATEGORIES, RESERVABLE, categoryLabel } from "@/lib/catalog";
 import { money, num } from "@/lib/format";
 import type { Category, Grade, MemberTier, Pricing, Product } from "@/lib/types";
 import { Badge, Button, Empty, Field, Modal, PageHeader, Segmented, cx, useToast } from "@/components/ui";
@@ -43,6 +43,7 @@ export function ReglagesClient({ products, grades, tiers, tabs }: { products: Pr
   const [product, setProduct] = useState<ReturnType<typeof blankProduct> | null>(null);
   const [grade, setGrade] = useState<(Omit<Grade, "id"> & { id?: string }) | null>(null);
   const [tier, setTier] = useState<MemberTier | null>(null);
+  const reservables = products.filter((p) => RESERVABLE.includes(p.category) && p.pricing !== "devis");
   const [busy, setBusy] = useState(false);
   const [prices, setPrices] = useState<Record<string, string>>({});
 
@@ -242,6 +243,17 @@ export function ReglagesClient({ products, grades, tiers, tabs }: { products: Pr
                 <div className="flex justify-between"><dt className="text-ash">Score social min.</dt><dd className="text-bone">{num(t.min_score)} SC</dd></div>
                 <div className="flex justify-between"><dt className="text-ash">Remise au bar</dt><dd className="text-bone">{num(t.bar_discount_pct)} %</dd></div>
                 <div className="flex justify-between"><dt className="text-ash">Places</dt><dd className="text-bone">{t.places ?? "Illimité"}</dd></div>
+                <div className="flex justify-between gap-4">
+                  <dt className="text-ash">Compris / mois</dt>
+                  <dd className="text-right text-bone">
+                    {(t.included ?? []).length
+                      ? (t.included ?? []).map((i) => {
+                          const p = reservables.find((x) => x.id === i.product_id);
+                          return p ? `${p.name} ${p.pricing === "minute" ? `${i.qty} min` : `×${i.qty}`}` : null;
+                        }).filter(Boolean).join(", ")
+                      : "—"}
+                  </dd>
+                </div>
               </dl>
               <Button size="sm" variant="outline" className="mt-4" onClick={() => setTier({ ...t })}>Modifier</Button>
             </div>
@@ -356,7 +368,53 @@ export function ReglagesClient({ products, grades, tiers, tabs }: { products: Pr
             <Field label="Accès" className="sm:col-span-2">
               <input className="field" value={tier.access} onChange={(e) => setTier({ ...tier, access: e.target.value })} />
             </Field>
-            <Field label="Avantages" hint="Un avantage par ligne" className="sm:col-span-2">
+            <div className="sm:col-span-2">
+              <span className="label">Réservations comprises chaque mois</span>
+              <p className="mb-3 text-xs text-ash">Le membre les réserve gratuitement depuis la tablette publique. Salle à la minute : quantité en minutes.</p>
+              <div className="space-y-2">
+                {(tier.included ?? []).map((i, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <select
+                      className="field flex-1"
+                      value={i.product_id}
+                      onChange={(e) => setTier({ ...tier, included: (tier.included ?? []).map((x, k) => (k === idx ? { ...x, product_id: e.target.value } : x)) })}
+                    >
+                      {reservables.map((p) => (
+                        <option key={p.id} value={p.id}>{p.name}</option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      min={1}
+                      className="field w-28"
+                      value={i.qty}
+                      onChange={(e) => setTier({ ...tier, included: (tier.included ?? []).map((x, k) => (k === idx ? { ...x, qty: Math.max(1, Number(e.target.value) || 1) } : x)) })}
+                    />
+                    <span className="w-10 text-xs text-ash">{reservables.find((p) => p.id === i.product_id)?.pricing === "minute" ? "min" : "fois"}</span>
+                    <button
+                      type="button"
+                      className="rounded-full p-2 text-ash hover:text-crimson"
+                      aria-label="Retirer"
+                      onClick={() => setTier({ ...tier, included: (tier.included ?? []).filter((_, k) => k !== idx) })}
+                    >
+                      <Trash size={15} weight="light" />
+                    </button>
+                  </div>
+                ))}
+                {reservables.length > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    icon={<Plus size={12} />}
+                    onClick={() => setTier({ ...tier, included: [...(tier.included ?? []), { product_id: reservables[0].id, qty: 1 }] })}
+                  >
+                    Ajouter
+                  </Button>
+                )}
+              </div>
+            </div>
+            <Field label="Avantages" hint="Un avantage par ligne, affiché sur la tablette publique" className="sm:col-span-2">
               <textarea
                 className="field min-h-32"
                 value={tier.perks.join("\n")}

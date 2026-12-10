@@ -77,7 +77,10 @@ export async function deleteGrade(id: string) {
 export async function saveTier(t: MemberTier) {
   return withPerm("reglages_cartes", async () => {
     const { tier, ...rest } = t;
-    must(await db().from("member_tiers").update({ ...rest, perks: rest.perks.map((s) => s.trim()).filter(Boolean) }).eq("tier", tier));
+    const included = (rest.included ?? [])
+      .filter((i) => typeof i.product_id === "string" && i.product_id)
+      .map((i) => ({ product_id: i.product_id, qty: Math.max(1, Math.round(Number(i.qty) || 1)) }));
+    must(await db().from("member_tiers").update({ ...rest, included, perks: rest.perks.map((s) => s.trim()).filter(Boolean) }).eq("tier", tier));
     done();
     return null;
   });

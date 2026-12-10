@@ -6,8 +6,8 @@ import Link from "next/link";
 import { CaretLeft, CaretRight, Plus, UsersThree, Clock, PencilSimple, Trash, CheckCircle, Question, XCircle } from "@phosphor-icons/react";
 import { addDays, fromInputDate, money, timeFr, toInputDate } from "@/lib/format";
 import { RESA_STATUS } from "@/lib/catalog";
-import type { Me, ResaStatus } from "@/lib/types";
-import { Badge, Button, Field, Modal, PageHeader, cx, useToast } from "@/components/ui";
+import type { EventKind, Me, ResaStatus } from "@/lib/types";
+import { Badge, Button, Field, Modal, PageHeader, Segmented, cx, useToast } from "@/components/ui";
 import { FlyerPicker } from "@/components/FlyerPicker";
 import { calendarData, deleteEvent, saveEvent, setPresence, type CalEvent, type CalResa, type Presence } from "./actions";
 
@@ -29,6 +29,7 @@ type Draft = {
   description: string;
   event_date: string;
   start_time: string;
+  kind: EventKind;
   image: Blob | null;
   existingUrl: string | null;
   removeImage: boolean;
@@ -99,7 +100,7 @@ export function CalendrierClient({ me, staff }: { me: Me; staff: Record<string, 
   const upcoming = events.filter((e) => e.event_date >= today).sort((a, b) => a.event_date.localeCompare(b.event_date));
 
   function newDraft(date: string): Draft {
-    return { title: "", description: "", event_date: date, start_time: "23:00", image: null, existingUrl: null, removeImage: false };
+    return { title: "", description: "", event_date: date, start_time: "23:00", kind: "club", image: null, existingUrl: null, removeImage: false };
   }
 
   function openDay(ymd: string) {
@@ -123,6 +124,7 @@ export function CalendrierClient({ me, staff }: { me: Me; staff: Record<string, 
     fd.set("description", draft.description);
     fd.set("event_date", draft.event_date);
     fd.set("start_time", draft.start_time);
+    fd.set("kind", draft.kind);
     if (draft.image) fd.set("image", new File([draft.image], "flyer.jpg", { type: "image/jpeg" }));
     else if (draft.removeImage) fd.set("remove_image", "1");
     const r = await saveEvent(fd);
@@ -343,8 +345,20 @@ export function CalendrierClient({ me, staff }: { me: Me; staff: Record<string, 
                 <input type="time" className="field" value={draft.start_time} onChange={(e) => setDraft({ ...draft, start_time: e.target.value })} />
               </Field>
             </div>
-            <Field label="Description">
-              <textarea className="field min-h-24" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} placeholder="Line-up, dress code, consignes pour l'équipe…" />
+            <div>
+              <span className="label">Type</span>
+              <Segmented<EventKind>
+                value={draft.kind}
+                onChange={(kind) => setDraft({ ...draft, kind })}
+                options={[
+                  { value: "club", label: "Soirée boîte de nuit" },
+                  { value: "autre", label: "Autre événement" },
+                ]}
+              />
+              <p className="mt-2 text-xs text-ash">Les espaces VIP ne se réservent sur la tablette publique que les soirs de soirée boîte de nuit.</p>
+            </div>
+            <Field label="Description" hint="Visible par le public sur la tablette">
+              <textarea className="field min-h-24" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} placeholder="Line-up, dress code, ambiance…" />
             </Field>
             <div>
               <span className="label">Flyer</span>
@@ -404,6 +418,7 @@ export function CalendrierClient({ me, staff }: { me: Me; staff: Record<string, 
                                   description: e.description ?? "",
                                   event_date: e.event_date,
                                   start_time: e.start_time ?? "",
+                                  kind: e.kind === "autre" ? "autre" : "club",
                                   image: null,
                                   existingUrl: e.image_url,
                                   removeImage: false,
