@@ -7,6 +7,7 @@ import type { Product } from "@/lib/types";
 import { fromInputDate } from "@/lib/format";
 import { Button, Empty, cx } from "@/components/ui";
 import { BookingModal, type CardPerks } from "./BookingModal";
+import { PosterHero } from "./PosterHero";
 
 const fmt = (day: string, o: Intl.DateTimeFormatOptions) => fromInputDate(day).toLocaleDateString("fr-FR", o);
 
@@ -36,29 +37,7 @@ export function Accueil({ events, products, loggedIn, card }: { events: PublicEv
           <Empty title="Prochaines soirées">Le programme arrive très bientôt. Revenez vite.</Empty>
         </div>
       ) : (
-        <article className="animate-rise frame mb-16 grid overflow-hidden bg-coal md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-          <Flyer e={first} className="aspect-[4/5] md:aspect-auto md:min-h-[560px]" />
-          <div className="flex flex-col justify-center gap-6 p-7 md:p-12">
-            <p className="text-sm text-crimson">{first.kind === "autre" ? "Prochain événement" : "Prochaine soirée"}</p>
-            <div>
-              <p className="font-display text-[15px] tracking-[0.2em] text-gold capitalize">{fmt(first.event_date, { weekday: "long", day: "numeric", month: "long" })}</p>
-              <h1 className="mt-3 font-display text-[30px] leading-[1.15] tracking-[0.12em] text-gilded uppercase md:text-[46px]">{first.title}</h1>
-            </div>
-            {first.start_time && (
-              <p className="flex items-center gap-2 text-sm text-ash">
-                <Clock size={16} weight="light" /> Ouverture à {first.start_time}
-              </p>
-            )}
-            {first.description && <p className="max-w-[58ch] whitespace-pre-line text-[15px] leading-relaxed text-bone/85">{first.description}</p>}
-            {first.kind === "club" && (
-              <div>
-                <Button onClick={() => setBookDay(first.event_date)} className="px-7 py-3.5 text-base">
-                  Réserver un espace VIP ou une salle
-                </Button>
-              </div>
-            )}
-          </div>
-        </article>
+        <PosterHero events={events.slice(0, 6)} onBook={setBookDay} />
       )}
 
       {rest.length > 0 && (
