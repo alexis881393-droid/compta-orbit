@@ -6,11 +6,12 @@ import { fetchAll } from "@/lib/fetch-all";
 import type { Charge, ChargeCategory, Payment } from "@/lib/types";
 import { can } from "@/lib/permissions";
 
-export async function listCharges(from: string, to: string) {
+/** Charges saisies pendant une semaine de compta (même règle que la Comptabilité : date de saisie). */
+export async function listCharges(gteIso: string, lteIso: string) {
   return withPerm("charges", async () => {
     const sb = db();
     return fetchAll<Charge>((a, b) =>
-      sb.from("charges").select("*").gte("spent_at", from).lte("spent_at", to).order("spent_at", { ascending: false }).order("created_at", { ascending: false }).range(a, b),
+      sb.from("charges").select("*").gte("created_at", gteIso).lte("created_at", lteIso).order("created_at", { ascending: false }).range(a, b),
     );
   });
 }

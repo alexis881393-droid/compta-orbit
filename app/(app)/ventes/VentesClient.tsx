@@ -5,9 +5,11 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { CaretDown, DownloadSimple, Prohibit } from "@phosphor-icons/react";
 import { listSales, voidSale } from "./actions";
 import { SOURCES } from "@/lib/catalog";
-import { dateFr, isoRange, money, num, periodRange, timeFr } from "@/lib/format";
+import { dateFr, fromInputDate, money, num, timeFr, toInputDate } from "@/lib/format";
+import { weekBounds, type WeekRef } from "@/lib/weeks";
+import { WeekPicker } from "@/components/WeekPicker";
 import type { Me, Sale, SaleSource } from "@/lib/types";
-import { Badge, Button, Empty, Field, Modal, PageHeader, PeriodPicker, Stat, cx, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Modal, PageHeader, Stat, cx, useToast } from "@/components/ui";
 
 const toMin = (hhmm: string) => {
   const [h, m] = hhmm.split(":").map(Number);
@@ -18,15 +20,18 @@ export function VentesClient({
   me,
   staff,
   partners,
+  weeks,
 }: {
   me: Me;
+  weeks: WeekRef[];
   staff: { id: string; full_name: string; active: boolean }[];
   partners: Record<string, string>;
 }) {
   const toast = useToast();
   const isManager = can(me, "ventes_toutes");
   const canVoid = can(me, "ventes_annuler");
-  const [range, setRange] = useState(periodRange("jour"));
+  const [week, setWeek] = useState<WeekRef>(weeks[0]);
+  const [day, setDay] = useState("");
   const [hFrom, setHFrom] = useState("");
   const [hTo, setHTo] = useState("");
   const [employee, setEmployee] = useState(isManager ? "" : me.id);
@@ -42,12 +47,12 @@ export function VentesClient({
 
   const load = useCallback(async () => {
     setLoading(true);
-    const r = isoRange(range.from, range.to);
-    const res = await listSales({ gteIso: r.gte, lteIso: r.lte, employee, source, payment: "" });
+    const b = weekBounds(week);
+    const res = await listSales({ gteIso: b.gteIso, lteIso: b.lteIso, employee, source, payment: "" });
     if (res.ok) setRows(res.data);
     else toast(res.error, "err");
     setLoading(false);
-  }, [range, employee, source, toast]);
+  }, [week, employee, source, toast]);
   useEffect(() => {
     load();
   }, [load]);
@@ -55,6 +60,7 @@ export function VentesClient({
   const filtered = useMemo(() => {
     return rows.filter((s) => {
       if (!showVoided && s.voided) return false;
+      if (day && toInputDate(new Date(s.created_at)) !== day) return false;
       if (hFrom && hTo) {
         const d = new Date(s.created_at);
         const m = d.getHours() * 60 + d.getMinutes();
@@ -65,7 +71,9 @@ export function VentesClient({
       }
       return true;
     });
-  }, [rows, showVoided, hFrom, hTo]);
+  }, [rows, showVoided, day, hFrom, hTo]);
+
+  const days = useMemo(() => [...new Set(rows.map((s) => toInputDate(new Date(s.created_at))))].sort(), [rows]);
 
   const valid = filtered.filter((s) => !s.voided);
   const revenue = valid.reduce((t, s) => t + Number(s.total), 0);
@@ -100,7 +108,7 @@ export function VentesClient({
     const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `ventes-orbit-${range.from}_${range.to}.csv`;
+    a.download = `ventes-orbit-${week.end ? toInputDate(new Date(week.end)) : "semaine-en-cours"}${day ? `-${day}` : ""}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -118,8 +126,23 @@ export function VentesClient({
       />
 
       <div className="mb-8 space-y-4">
-        <PeriodPicker from={range.from} to={range.to} onChange={setRange} />
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <WeekPicker
+          weeks={weeks}
+          value={week.id}
+          onChange={(w) => {
+            setWeek(w);
+            setDay("");
+          }}
+        />
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-7">
+          <Field label="Jour">
+            <select className="field !py-2" value={day} onChange={(e) => setDay(e.target.value)}>
+              <option value="">Toute la semaine</option>
+              {days.map((d) => (
+                <option key={d} value={d}>{fromInputDate(d).toLocaleDateString("fr-FR", { weekday: "long", day: "2-digit", month: "2-digit" })}</option>
+              ))}
+            </select>
+          </Field>
           <Field label="Heure de">
             <input type="time" className="field !py-2" value={hFrom} onChange={(e) => setHFrom(e.target.value)} />
           </Field>

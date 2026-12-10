@@ -5,9 +5,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Trash } from "@phosphor-icons/react";
 import { addCharge, deleteCharge, listCharges } from "./actions";
 import { chargeLabel } from "@/lib/catalog";
-import { dateFr, money, periodRange, toInputDate } from "@/lib/format";
+import { dateFr, money, toInputDate } from "@/lib/format";
+import { weekBounds, type WeekRef } from "@/lib/weeks";
+import { WeekPicker } from "@/components/WeekPicker";
 import type { Charge, ChargeCategory, Me, Partner, Payment } from "@/lib/types";
-import { Bar, Button, Empty, Field, PageHeader, Panel, PeriodPicker, Stat, useToast } from "@/components/ui";
+import { Bar, Button, Empty, Field, PageHeader, Panel, Stat, useToast } from "@/components/ui";
 
 const blank = () => ({
   label: "",
@@ -20,19 +22,20 @@ const blank = () => ({
   note: "",
 });
 
-export function ChargesClient({ me, partners, staff }: { me: Me; partners: Partner[]; staff: Record<string, string> }) {
+export function ChargesClient({ me, weeks, partners, staff }: { me: Me; weeks: WeekRef[]; partners: Partner[]; staff: Record<string, string> }) {
   const toast = useToast();
-  const [range, setRange] = useState(periodRange("mois"));
+  const [week, setWeek] = useState<WeekRef>(weeks[0]);
   const [rows, setRows] = useState<Charge[]>([]);
   const [catFilter, setCatFilter] = useState<ChargeCategory | "">("");
   const [form, setForm] = useState(blank);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const res = await listCharges(range.from, range.to);
+    const b = weekBounds(week);
+    const res = await listCharges(b.gteIso, b.lteIso);
     if (res.ok) setRows(res.data);
     else toast(res.error, "err");
-  }, [range, toast]);
+  }, [week, toast]);
   useEffect(() => {
     load();
   }, [load]);
@@ -114,7 +117,7 @@ export function ChargesClient({ me, partners, staff }: { me: Me; partners: Partn
 
         <div>
           <div className="mb-8">
-            <PeriodPicker from={range.from} to={range.to} onChange={setRange} />
+            <WeekPicker weeks={weeks} value={week.id} onChange={setWeek} />
           </div>
           <div className="mb-10 grid gap-4 md:grid-cols-[1fr_2fr]">
             <Stat label="Total des charges" value={money(total)} accent="crimson" hint={`${rows.length} ligne${rows.length > 1 ? "s" : ""}`} />

@@ -3,30 +3,31 @@
 import { useCallback, useEffect, useState } from "react";
 import { Plus, Phone, User } from "@phosphor-icons/react";
 import { partnersOverview, savePartner, type PartnerAgg } from "./actions";
-import { isoRange, money, num, periodRange } from "@/lib/format";
+import { money, num } from "@/lib/format";
+import { weekBounds, type WeekRef } from "@/lib/weeks";
+import { WeekPicker } from "@/components/WeekPicker";
 import type { Partner } from "@/lib/types";
-import { Badge, Button, Empty, Field, Modal, PageHeader, Panel, PeriodPicker, Stat, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Modal, PageHeader, Panel, Stat, useToast } from "@/components/ui";
 
 type Draft = Omit<Partner, "id" | "created_at"> & { id?: string };
 type Agg = PartnerAgg;
 
 const blank: Draft = { name: "", kind: "Partenaire", contact_name: "", phone: "", discount_pct: 0, commission_pct: 0, notes: "", active: true };
 
-export function PartenairesClient() {
+export function PartenairesClient({ weeks }: { weeks: WeekRef[] }) {
   const toast = useToast();
-  const [range, setRange] = useState(periodRange("mois"));
+  const [week, setWeek] = useState<WeekRef>(weeks[0]);
   const [partners, setPartners] = useState<Partner[]>([]);
   const [agg, setAgg] = useState<Record<string, Agg>>({});
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const r = isoRange(range.from, range.to);
-    const res = await partnersOverview({ gteIso: r.gte, lteIso: r.lte, from: range.from, to: range.to });
+    const res = await partnersOverview(weekBounds(week));
     if (!res.ok) return toast(res.error, "err");
     setPartners(res.data.partners);
     setAgg(res.data.agg);
-  }, [range, toast]);
+  }, [week, toast]);
   useEffect(() => {
     load();
   }, [load]);
@@ -58,7 +59,7 @@ export function PartenairesClient() {
         actions={<Button onClick={() => setDraft({ ...blank })} icon={<Plus size={14} />}>Ajouter un partenaire</Button>}
       />
       <div className="mb-8">
-        <PeriodPicker from={range.from} to={range.to} onChange={setRange} />
+        <WeekPicker weeks={weeks} value={week.id} onChange={setWeek} />
       </div>
       <div className="mb-12 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="CA apporté" value={money(totals.revenue)} accent="gold" />

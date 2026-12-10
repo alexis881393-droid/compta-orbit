@@ -115,7 +115,7 @@ export function EquipeClient({
                 <th>Accès</th>
                 <th className="text-right">Score social</th>
                 <th>Depuis</th>
-                <th className="text-right">CA du mois</th>
+                <th className="text-right">CA de la semaine</th>
                 <th>Statut</th>
                 <th className="text-right">Actions</th>
               </tr>

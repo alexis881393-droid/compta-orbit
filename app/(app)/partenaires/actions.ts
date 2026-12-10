@@ -7,7 +7,7 @@ import type { Partner } from "@/lib/types";
 
 export type PartnerAgg = { sales: number; revenue: number; discount: number; charges: number };
 
-export async function partnersOverview(range: { gteIso: string; lteIso: string; from: string; to: string }) {
+export async function partnersOverview(range: { gteIso: string; lteIso: string }) {
   return withPerm("partenaires", async () => {
     const sb = db();
     const [partners, sales, charges] = await Promise.all([
@@ -16,7 +16,7 @@ export async function partnersOverview(range: { gteIso: string; lteIso: string; 
         sb.from("sales").select("partner_id, total, discount").not("partner_id", "is", null).eq("voided", false).gte("created_at", range.gteIso).lte("created_at", range.lteIso).range(a, b),
       ),
       fetchAll<{ partner_id: string; amount: number }>((a, b) =>
-        sb.from("charges").select("partner_id, amount").not("partner_id", "is", null).gte("spent_at", range.from).lte("spent_at", range.to).range(a, b),
+        sb.from("charges").select("partner_id, amount").not("partner_id", "is", null).gte("created_at", range.gteIso).lte("created_at", range.lteIso).range(a, b),
       ),
     ]);
     const agg: Record<string, PartnerAgg> = {};

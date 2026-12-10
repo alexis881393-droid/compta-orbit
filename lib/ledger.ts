@@ -5,6 +5,7 @@ import { must } from "@/lib/auth";
 import { computePayroll, type PayLine, type PayStaff } from "@/lib/payroll";
 import { addDays, toInputDate } from "@/lib/format";
 import type { Charge, SaleSource } from "@/lib/types";
+import type { WeekRef } from "@/lib/weeks";
 
 /** Part reversée à la holding sur le résultat après primes (s'il est positif). */
 export const HOLDING = { name: "Trivium Capital Group", pct: 50 };
@@ -85,4 +86,15 @@ export async function openPeriodData() {
     charges,
     staff: rows.map(({ grade, ...p }) => ({ ...p, is_admin: !!(Array.isArray(grade) ? grade[0] : grade)?.is_admin })) as PayStaff[],
   };
+}
+
+/** Semaine en cours + semaines clôturées (la plus récente d'abord), pour les sélecteurs de semaine. */
+export async function weekRefs(): Promise<WeekRef[]> {
+  const { data, error } = await db().from("compta_closings").select("id, period_start, period_end").order("period_end", { ascending: false });
+  if (error) return [{ id: "current", start: new Date(0).toISOString(), end: null }];
+  const rows = (data ?? []) as { id: string; period_start: string; period_end: string }[];
+  return [
+    { id: "current", start: rows[0]?.period_end ?? new Date(0).toISOString(), end: null },
+    ...rows.map((r) => ({ id: r.id, start: r.period_start, end: r.period_end })),
+  ];
 }
