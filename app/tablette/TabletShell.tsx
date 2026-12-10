@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect } from "react";
+import { LS_CLIENT, resumeDone } from "@/lib/session-bridge";
 import { CalendarBlank, IdentificationCard, Martini, Sparkle, UserCircle } from "@phosphor-icons/react";
 import { OrbitMark } from "@/components/Logo";
 import { ToastProvider, cx } from "@/components/ui";
@@ -16,6 +18,9 @@ const LINKS = [
 
 export function TabletShell({ clientName, children }: { clientName: string | null; children: React.ReactNode }) {
   const pathname = usePathname();
+  useEffect(() => {
+    if (clientName) resumeDone(LS_CLIENT);
+  }, [clientName]);
   const isActive = (href: string) => (href === "/tablette" ? pathname === href : pathname === href || pathname.startsWith(href + "/"));
   return (
     <ToastProvider>

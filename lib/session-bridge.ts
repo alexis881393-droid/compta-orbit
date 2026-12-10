@@ -36,3 +36,10 @@ export const mayResume = (key: string) => {
     return true;
   }
 };
+
+/** Session bien ouverte : la prochaine reprise (rechargement, réouverture) est de nouveau permise. */
+export const resumeDone = (key: string) => {
+  try {
+    sessionStorage.removeItem(`${key}_try`);
+  } catch {}
+};

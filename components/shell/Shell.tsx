@@ -23,6 +23,7 @@ import type { Me } from "@/lib/types";
 import { OrbitMark, Wordmark } from "@/components/Logo";
 import { ToastProvider, cx, useToast } from "@/components/ui";
 import { AutoRefresh } from "@/components/AutoRefresh";
+import { LS_STAFF, resumeDone } from "@/lib/session-bridge";
 import { notifCounts, type NotifCounts } from "@/app/(app)/notif-actions";
 
 const ICONS: Record<string, React.ElementType> = {
@@ -151,6 +152,8 @@ function UserCard({ me }: { me: Me }) {
 }
 
 export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
+  // Session ouverte : une prochaine reprise (navigateur en jeu) est de nouveau permise
+  useEffect(() => resumeDone(LS_STAFF), []);
   const [open, setOpen] = useState(false);
   const [counts, setCounts] = useState<NotifCounts>({});
   const pending = Object.values(counts).reduce((s, n) => s + n, 0);
