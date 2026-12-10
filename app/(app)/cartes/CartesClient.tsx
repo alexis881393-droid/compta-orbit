@@ -31,15 +31,28 @@ export function CartesClient({ me, tiers, staff }: { me: Me; tiers: MemberTier[]
   const [linking, setLinking] = useState<{ card: MemberCard; clientId: string } | null>(null);
   const clientName = (id: string | null | undefined) => clients.find((x) => x.id === id)?.full_name;
 
-  useEffect(() => {
-    listClients().then((r) => r.ok && setClients(r.data));
-  }, []);
+  const loadClients = useCallback(async () => {
+    const r = await listClients();
+    if (!r.ok) {
+      toast(`Comptes tablette illisibles : ${r.error}`, "err");
+      return [] as Client[];
+    }
+    setClients(r.data);
+    return r.data;
+  }, [toast]);
 
-  function openLink(c: MemberCard) {
+  useEffect(() => {
+    loadClients();
+  }, [loadClients]);
+
+  async function openLink(c: MemberCard) {
+    setLinking({ card: c, clientId: c.client_id ?? "" });
+    // Liste rechargée à chaque ouverture : un compte créé à l'instant apparaît tout de suite
+    const fresh = await loadClients();
     // Proposition automatique : le compte qui a le même numéro que la carte
     const digits = (s: string | null) => (s ?? "").replace(/\D/g, "");
-    const match = c.client_id ?? clients.find((x) => digits(x.phone) && digits(x.phone) === digits(c.phone))?.id ?? "";
-    setLinking({ card: c, clientId: match });
+    const match = c.client_id ?? fresh.find((x) => digits(x.phone) && digits(x.phone) === digits(c.phone))?.id ?? "";
+    setLinking((l) => (l && l.card.id === c.id ? { ...l, clientId: l.clientId || match } : l));
   }
 
   async function saveLink(clientId: string | null) {
