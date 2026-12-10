@@ -19,11 +19,17 @@ export function Compte({ client, reservations }: { client: Client | null; reserv
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
-    const r = mode === "login" ? await login({ phone: form.phone, password: form.password }) : await signup(form);
-    setBusy(false);
-    if (!r.ok) return toast(r.error, "err");
-    toast(mode === "login" ? "Bon retour à L'Orbit" : "Bienvenue à L'Orbit");
-    router.refresh();
+    try {
+      const r = mode === "login" ? await login({ phone: form.phone, password: form.password }) : await signup(form);
+      if (!r.ok) return toast(r.error, "err");
+      toast(mode === "login" ? "Bon retour à L'Orbit" : "Bienvenue à L'Orbit");
+      // Rechargement complet : la tablette s'ouvre avec la session du client
+      window.location.assign("/tablette");
+    } catch {
+      toast("Le serveur ne répond pas. Réessayez dans un instant.", "err");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function cancel(r: MyReservation) {
