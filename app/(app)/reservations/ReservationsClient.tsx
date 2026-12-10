@@ -7,7 +7,7 @@ import { deleteReservation, listRequests, listReservations, saveReservation, set
 import { categoryLabel, RESA_STATUS } from "@/lib/catalog";
 import { addDays, dateFr, fromInputDate, money, timeFr, toInputDate } from "@/lib/format";
 import type { Me, Product, Reservation, ResaStatus } from "@/lib/types";
-import { Badge, Button, Empty, Field, Modal, PageHeader, Panel, Segmented, cx, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Modal, PageHeader, Panel, Segmented, cx, useToast, useConfirm } from "@/components/ui";
 import { ProductMedia } from "@/components/product/ProductMedia";
 
 type Draft = {
@@ -51,6 +51,7 @@ export function ReservationsClient({ me, spaces, staff }: { me: Me; spaces: Prod
   const canStatus = can(me, "reservations_statut");
   const canSettle = can(me, "reservations_encaisser");
   const toast = useToast();
+  const ask = useConfirm();
   const [date, setDate] = useState(toInputDate(new Date()));
   const [span, setSpan] = useState<"jour" | "semaine">("jour");
   const [rows, setRows] = useState<Reservation[]>([]);
@@ -188,7 +189,7 @@ export function ReservationsClient({ me, spaces, staff }: { me: Me; spaces: Prod
   }
 
   async function remove(r: Reservation) {
-    if (!confirm(`Supprimer la réservation de ${r.customer_name} ?`)) return;
+    if (!(await ask(`Supprimer la réservation de ${r.customer_name} ?`, { title: "Supprimer la réservation", confirmLabel: "Supprimer", danger: true }))) return;
     const res = await deleteReservation(r.id);
     if (!res.ok) return toast(res.error, "err");
     load();

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { CalendarBlank, IdentificationCard, Martini, Sparkle, UserCircle } from "@phosphor-icons/react";
 import { OrbitMark } from "@/components/Logo";
 import { ToastProvider, cx } from "@/components/ui";
+import { AutoRefresh } from "@/components/AutoRefresh";
 
 const LINKS = [
   { href: "/tablette", label: "Soirées", icon: Sparkle },
@@ -18,6 +19,7 @@ export function TabletShell({ clientName, children }: { clientName: string | nul
   const isActive = (href: string) => (href === "/tablette" ? pathname === href : pathname === href || pathname.startsWith(href + "/"));
   return (
     <ToastProvider>
+      <AutoRefresh />
       <div className="min-h-[100dvh]">
         <header className="sticky top-0 z-30 border-b border-line/60 bg-ink/85 backdrop-blur-xl">
           <div className="mx-auto flex max-w-[1400px] items-center gap-4 px-4 py-3 md:px-8">

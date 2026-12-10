@@ -8,7 +8,7 @@ import { addDays, fromInputDate, money, timeFr, toInputDate } from "@/lib/format
 import { RESA_STATUS } from "@/lib/catalog";
 import type { EventKind, Me, ResaStatus } from "@/lib/types";
 import { EVENT_KIND, normalizeKind } from "@/lib/tablette-rules";
-import { Badge, Button, Field, Modal, PageHeader, Segmented, cx, useToast } from "@/components/ui";
+import { Badge, Button, Field, Modal, PageHeader, Segmented, cx, useToast, useConfirm } from "@/components/ui";
 import { FlyerPicker } from "@/components/FlyerPicker";
 import { calendarData, deleteEvent, saveEvent, setPresence, type CalEvent, type CalResa, type Presence } from "./actions";
 
@@ -41,6 +41,7 @@ const dayLabel = (ymd: string) => fromInputDate(ymd).toLocaleDateString("fr-FR",
 
 export function CalendrierClient({ me, staff }: { me: Me; staff: Record<string, string> }) {
   const toast = useToast();
+  const ask = useConfirm();
   const canEdit = can(me, "calendrier_gerer");
   const seeResas = can(me, "calendrier_reservations");
   const seeAll = can(me, "calendrier_presences");
@@ -138,7 +139,7 @@ export function CalendrierClient({ me, staff }: { me: Me; staff: Record<string, 
   }
 
   async function remove(ev: CalEvent) {
-    if (!confirm(`Supprimer la soirée « ${ev.title} » et son flyer ?`)) return;
+    if (!(await ask(`Supprimer la soirée « ${ev.title} » et son flyer ?`, { title: "Supprimer la soirée", confirmLabel: "Supprimer", danger: true }))) return;
     const r = await deleteEvent(ev.id);
     if (!r.ok) return toast(r.error, "err");
     toast("Soirée supprimée");

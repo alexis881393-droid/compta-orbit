@@ -9,7 +9,7 @@ import { dateFr, money, toInputDate } from "@/lib/format";
 import { weekBounds, type WeekRef } from "@/lib/weeks";
 import { WeekPicker } from "@/components/WeekPicker";
 import type { Charge, ChargeCategory, Me, Partner, Payment } from "@/lib/types";
-import { Bar, Button, Empty, Field, PageHeader, Panel, Stat, useToast } from "@/components/ui";
+import { Bar, Button, Empty, Field, PageHeader, Panel, Stat, useToast, useConfirm } from "@/components/ui";
 
 const blank = () => ({
   label: "",
@@ -25,6 +25,7 @@ const blank = () => ({
 export function ChargesClient({ me, weeks, partners, staff }: { me: Me; weeks: WeekRef[]; partners: Partner[]; staff: Record<string, string> }) {
   const canAdd = can(me, "charges_ajouter");
   const toast = useToast();
+  const ask = useConfirm();
   const [week, setWeek] = useState<WeekRef>(weeks[0]);
   const [rows, setRows] = useState<Charge[]>([]);
   const [catFilter, setCatFilter] = useState<ChargeCategory | "">("");
@@ -64,7 +65,7 @@ export function ChargesClient({ me, weeks, partners, staff }: { me: Me; weeks: W
   }
 
   async function remove(c: Charge) {
-    if (!confirm(`Supprimer la charge « ${c.label} » (${money(c.amount)}) ?`)) return;
+    if (!(await ask(`Supprimer la charge « ${c.label} » (${money(c.amount)}) ?`, { title: "Supprimer la charge", confirmLabel: "Supprimer", danger: true }))) return;
     const res = await deleteCharge(c.id);
     if (!res.ok) return toast(res.error, "err");
     load();

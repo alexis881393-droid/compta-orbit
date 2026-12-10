@@ -22,6 +22,7 @@ import { can, homePath } from "@/lib/permissions";
 import type { Me } from "@/lib/types";
 import { OrbitMark, Wordmark } from "@/components/Logo";
 import { ToastProvider, cx, useToast } from "@/components/ui";
+import { AutoRefresh } from "@/components/AutoRefresh";
 import { notifCounts, type NotifCounts } from "@/app/(app)/notif-actions";
 
 const ICONS: Record<string, React.ElementType> = {
@@ -162,6 +163,7 @@ export function Shell({ me, children }: { me: Me; children: React.ReactNode }) {
   return (
     <ToastProvider>
       <NotifWatcher onChange={setCounts} />
+      <AutoRefresh />
       <div className="relative z-[2] min-h-[100dvh] lg:pl-[272px]">
         {/* Rail desktop */}
         <aside className="fixed inset-y-0 left-0 z-30 hidden w-[272px] flex-col border-r border-line/70 bg-coal/90 px-4 pb-4 pt-7 lg:flex">

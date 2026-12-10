@@ -5,7 +5,7 @@ import { deleteSalary, paySalary, payrollData, type PeriodRef } from "./actions"
 import { dateFr, dateShort, money, num } from "@/lib/format";
 import type { SalaryPayment } from "@/lib/types";
 import { BRACKETS, PRIME_LOCK_LABEL, type PayLine } from "@/lib/payroll";
-import { Badge, Bar, Button, Empty, Field, Modal, PageHeader, Stat, useToast } from "@/components/ui";
+import { Badge, Bar, Button, Empty, Field, Modal, PageHeader, Stat, useToast, useConfirm } from "@/components/ui";
 
 type Row = {
   line: PayLine;
@@ -26,6 +26,7 @@ const refLabel = (c: PeriodRef) =>
 
 export function SalairesClient({ closings, canPay }: { closings: PeriodRef[]; canPay: boolean }) {
   const toast = useToast();
+  const ask = useConfirm();
   const [sel, setSel] = useState<string>(closings[0]?.id ?? "");
   const [data, setData] = useState<Data | null>(null);
   const [showInactive, setShowInactive] = useState(false);
@@ -87,7 +88,7 @@ export function SalairesClient({ closings, canPay }: { closings: PeriodRef[]; ca
   }
 
   async function cancelPayment(x: SalaryPayment) {
-    if (!confirm(`Supprimer le versement de ${money(x.amount)} à ${names[x.employee_id] ?? "cet employé"} ?`)) return;
+    if (!(await ask(`Supprimer le versement de ${money(x.amount)} à ${names[x.employee_id] ?? "cet employé"} ?`, { title: "Supprimer le versement", confirmLabel: "Supprimer", danger: true }))) return;
     const res = await deleteSalary(x.id);
     if (!res.ok) return toast(res.error, "err");
     load();

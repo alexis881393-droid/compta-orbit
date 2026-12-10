@@ -292,6 +292,47 @@ type ToastT = { id: number; text: string; tone: "ok" | "err" };
 const ToastCtx = createContext<(text: string, tone?: "ok" | "err") => void>(() => {});
 export const useToast = () => useContext(ToastCtx);
 
+/* ---------- Confirmation (remplace le confirm() du navigateur) ---------- */
+type AskOpts = { title?: string; confirmLabel?: string; cancelLabel?: string; danger?: boolean };
+type Ask = (message: string, opts?: AskOpts) => Promise<boolean>;
+const ConfirmCtx = createContext<Ask>(async () => false);
+/** const ask = useConfirm(); if (!(await ask("Supprimer ?"))) return; */
+export const useConfirm = () => useContext(ConfirmCtx);
+
+function ConfirmProvider({ children }: { children: React.ReactNode }) {
+  const [state, setState] = useState<{ message: string; opts: AskOpts; resolve: (v: boolean) => void } | null>(null);
+  const ask = useCallback<Ask>((message, opts = {}) => new Promise<boolean>((resolve) => setState({ message, opts, resolve })), []);
+  const close = useCallback(
+    (v: boolean) =>
+      setState((s) => {
+        s?.resolve(v);
+        return null;
+      }),
+    [],
+  );
+  const onClose = useCallback(() => close(false), [close]);
+  return (
+    <ConfirmCtx.Provider value={ask}>
+      {children}
+      <Modal open={!!state} onClose={onClose} title={state?.opts.title ?? "Confirmation"}>
+        {state && (
+          <div className="space-y-6">
+            <p className="text-sm leading-relaxed text-bone/85">{state.message}</p>
+            <div className="flex justify-end gap-3">
+              <Button type="button" variant="ghost" onClick={onClose}>
+                {state.opts.cancelLabel ?? "Fermer"}
+              </Button>
+              <Button type="button" variant={state.opts.danger ? "crimson" : "gold"} autoFocus onClick={() => close(true)}>
+                {state.opts.confirmLabel ?? "Confirmer"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </ConfirmCtx.Provider>
+  );
+}
+
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<ToastT[]>([]);
   const seq = useRef(0);
@@ -302,7 +343,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   }, []);
   return (
     <ToastCtx.Provider value={push}>
-      {children}
+      <ConfirmProvider>{children}</ConfirmProvider>
       <div className="pointer-events-none fixed bottom-5 right-5 z-50 flex w-[min(380px,calc(100vw-2.5rem))] flex-col gap-2" aria-live="polite">
         {items.map((t) => (
           <div

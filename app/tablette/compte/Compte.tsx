@@ -7,11 +7,12 @@ import { cancelMyReservation, login, logout, signup, type MyReservation } from "
 import { RESA_STATUS } from "@/lib/catalog";
 import { dateFr, money, timeFr } from "@/lib/format";
 import type { Client } from "@/lib/types";
-import { Badge, Button, Empty, Field, Segmented, useToast } from "@/components/ui";
+import { Badge, Button, Empty, Field, Segmented, useToast, useConfirm } from "@/components/ui";
 
 export function Compte({ client, reservations }: { client: Client | null; reservations: MyReservation[] }) {
   const router = useRouter();
   const toast = useToast();
+  const ask = useConfirm();
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [form, setForm] = useState({ full_name: "", phone: "", password: "" });
   const [busy, setBusy] = useState(false);
@@ -33,7 +34,7 @@ export function Compte({ client, reservations }: { client: Client | null; reserv
   }
 
   async function cancel(r: MyReservation) {
-    if (!confirm(`Annuler votre demande pour ${r.space} ?`)) return;
+    if (!(await ask(`Annuler votre demande pour ${r.space} ?`, { title: "Annuler la demande", confirmLabel: "Annuler la demande", cancelLabel: "Garder", danger: true }))) return;
     const res = await cancelMyReservation(r.id);
     if (!res.ok) return toast(res.error, "err");
     router.refresh();
