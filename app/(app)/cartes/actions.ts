@@ -2,7 +2,7 @@
 
 import { must, withPerm } from "@/lib/auth";
 import { db } from "@/lib/supabase/admin";
-import type { CardRequest, MemberCard, Payment, TierKey } from "@/lib/types";
+import type { CardRequest, Client, MemberCard, Payment, TierKey } from "@/lib/types";
 import { can } from "@/lib/permissions";
 
 export async function listCards() {
@@ -101,5 +101,35 @@ export async function activateCardRequest(id: string, score: number) {
     must(await sb.from("member_cards").update({ client_id: req.client_id }).eq("id", cardId));
     must(await sb.from("card_requests").update({ status: "activee", card_id: cardId, handled_by: me.id, updated_at: new Date().toISOString() }).eq("id", id));
     return cardId;
+  });
+}
+
+// ---------------------------------------------------------------
+// Lien carte ↔ compte de la tablette publique
+// ---------------------------------------------------------------
+export async function listClients() {
+  return withPerm("cartes", async () =>
+    must(await db().from("clients").select("id, full_name, phone, created_at").order("full_name")) as Client[],
+  );
+}
+
+/** Relie une carte déjà payée au compte tablette d'un client (null = délier). */
+export async function linkCardClient(cardId: string, clientId: string | null) {
+  return withPerm("cartes_creer", async () => {
+    const sb = db();
+    if (clientId) {
+      const today = new Date().toISOString().slice(0, 10);
+      const { data: other } = await sb
+        .from("member_cards")
+        .select("number")
+        .eq("client_id", clientId)
+        .eq("status", "active")
+        .gte("expires_at", today)
+        .neq("id", cardId)
+        .maybeSingle();
+      if (other) throw new Error(`Ce compte est déjà relié à la carte active ${other.number}.`);
+    }
+    must(await sb.from("member_cards").update({ client_id: clientId }).eq("id", cardId));
+    return null;
   });
 }

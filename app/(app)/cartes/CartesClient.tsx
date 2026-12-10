@@ -3,10 +3,11 @@
 import { can } from "@/lib/permissions";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, MagnifyingGlass, Diamond } from "@phosphor-icons/react";
-import { activateCardRequest, answerCardRequest, createCard, listCardRequests, listCards, renewCard, setCardStatus } from "./actions";
+import { activateCardRequest, answerCardRequest, createCard, linkCardClient, listCardRequests, listCards, listClients, renewCard, setCardStatus } from "./actions";
+import { SearchSelect } from "@/components/SearchSelect";
 import { CARD_REQUEST_STATUS } from "@/lib/catalog";
 import { dateFr, money, num, toInputDate } from "@/lib/format";
-import type { CardRequest, Me, MemberCard, MemberTier, Payment, TierKey } from "@/lib/types";
+import type { CardRequest, Client, Me, MemberCard, MemberTier, Payment, TierKey } from "@/lib/types";
 import { Badge, Button, Empty, Field, Modal, PageHeader, Segmented, cx, useToast } from "@/components/ui";
 import { MemberCardVisual } from "@/components/product/MemberCardVisual";
 
@@ -26,6 +27,31 @@ export function CartesClient({ me, tiers, staff }: { me: Me; tiers: MemberTier[]
   const [requests, setRequests] = useState<CardRequest[]>([]);
   const [activating, setActivating] = useState<{ req: CardRequest; score: number } | null>(null);
   const canHandle = can(me, "cartes_creer");
+  const [clients, setClients] = useState<Client[]>([]);
+  const [linking, setLinking] = useState<{ card: MemberCard; clientId: string } | null>(null);
+  const clientName = (id: string | null | undefined) => clients.find((x) => x.id === id)?.full_name;
+
+  useEffect(() => {
+    listClients().then((r) => r.ok && setClients(r.data));
+  }, []);
+
+  function openLink(c: MemberCard) {
+    // Proposition automatique : le compte qui a le même numéro que la carte
+    const digits = (s: string | null) => (s ?? "").replace(/\D/g, "");
+    const match = c.client_id ?? clients.find((x) => digits(x.phone) && digits(x.phone) === digits(c.phone))?.id ?? "";
+    setLinking({ card: c, clientId: match });
+  }
+
+  async function saveLink(clientId: string | null) {
+    if (!linking) return;
+    setBusy(true);
+    const r = await linkCardClient(linking.card.id, clientId);
+    setBusy(false);
+    if (!r.ok) return toast(r.error, "err");
+    toast(clientId ? `Carte reliée au compte de ${clientName(clientId)}` : "Carte déliée du compte");
+    setLinking(null);
+    load();
+  }
 
   const loadRequests = useCallback(async () => {
     const r = await listCardRequests();
@@ -250,6 +276,7 @@ export function CartesClient({ me, tiers, staff }: { me: Me; tiers: MemberTier[]
                     <td>
                       <p className="text-bone">{c.holder_name}</p>
                       <p className="text-xs text-ash">{c.phone ?? "—"}</p>
+                      {c.client_id && <p className="mt-1 text-[11px] text-jade">Compte tablette · {clientName(c.client_id) ?? "relié"}</p>}
                     </td>
                     <td>
                       <Badge tone={c.tier === "black" ? "gold" : c.tier === "gold" ? "gold" : "silver"}>{tierOf(c.tier)?.label}</Badge>
@@ -266,6 +293,11 @@ export function CartesClient({ me, tiers, staff }: { me: Me; tiers: MemberTier[]
                         {can(me, "cartes_renouveler") && (
                           <Button size="sm" variant="outline" onClick={() => setRenew(c)}>
                             Renouveler
+                          </Button>
+                        )}
+                        {canHandle && (
+                          <Button size="sm" variant="ghost" onClick={() => openLink(c)}>
+                            {c.client_id ? "Compte" : "Relier un compte"}
                           </Button>
                         )}
                         {can(me, "cartes_statut") && (
@@ -371,6 +403,34 @@ export function CartesClient({ me, tiers, staff }: { me: Me; tiers: MemberTier[]
               <Button type="submit" disabled={busy}>Encaisser et activer</Button>
             </div>
           </form>
+        )}
+      </Modal>
+      <Modal open={!!linking} onClose={() => setLinking(null)} title="Relier à un compte tablette">
+        {linking && (
+          <div className="space-y-5">
+            <p className="text-sm text-ash">
+              Carte {tierOf(linking.card.tier)?.label} n° {linking.card.number} de <span className="text-bone">{linking.card.holder_name}</span>. Une fois reliée, le client la voit
+              sur la tablette avec ses droits et ses réservations comprises.
+            </p>
+            <Field label="Compte client">
+              <SearchSelect
+                ariaLabel="Compte client"
+                value={linking.clientId}
+                onChange={(clientId) => setLinking({ ...linking, clientId })}
+                emptyLabel="Aucun compte"
+                placeholder="Nom ou numéro…"
+                options={clients.map((x) => ({ value: x.id, label: x.full_name, keywords: x.phone, meta: <span className="shrink-0 text-xs text-ash">{x.phone}</span> }))}
+              />
+            </Field>
+            {!clients.length && <p className="text-xs text-ash">Aucun client n&apos;a encore créé de compte sur la tablette.</p>}
+            <div className="flex flex-wrap justify-end gap-3">
+              {linking.card.client_id && (
+                <Button type="button" variant="ghost" className="hover:!text-crimson" disabled={busy} onClick={() => saveLink(null)}>Délier</Button>
+              )}
+              <Button type="button" variant="ghost" onClick={() => setLinking(null)}>Fermer</Button>
+              <Button type="button" disabled={busy || !linking.clientId} onClick={() => saveLink(linking.clientId)}>Relier la carte</Button>
+            </div>
+          </div>
         )}
       </Modal>
     </>
