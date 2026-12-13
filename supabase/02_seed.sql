@@ -10,24 +10,20 @@ on conflict (name) do nothing;
 
 insert into public.products (name, category, description, price, pricing, min_qty, is_bar, badges, image_url, sort) values
   -- Cocktails
-  ('Event Horizon', 'cocktail', 'Gin · liqueur de mûre · citron · poussière d''or',  550, 'unit', 1, true,  '{}', '/products/event-horizon.jpg', 10),
-  ('Red Giant',     'cocktail', 'Vodka · framboise · grenade · champagne',            550, 'unit', 1, true,  '{}', '/products/red-giant.jpg',     20),
-  ('Golden Orbit',  'cocktail', 'Whisky japonais · miel · citron · feuille d''or',    550, 'unit', 1, true,  '{}', '/products/golden-orbit.jpg',  30),
+  ('Neon Drift', 'cocktail', 'Vodka · curaçao bleu · myrtille · citron', 550, 'unit', 1, true, '{}', '/products/neon-drift.jpg', 10),
   -- Sans alcool
-  ('Zero Gravity',  'sans_alcool', 'Litchi · rose · citron · tonic',      150, 'unit', 1, true, '{Sans alcool}', '/products/zero-gravity.jpg', 10),
-  ('Nebula',        'sans_alcool', 'Myrtille · yuzu · menthe · soda',     400, 'unit', 1, true, '{Sans alcool}', '/products/nebula.jpg',       20),
-  ('Tuga',          'sans_alcool', 'Orange · badiane · gingembre · tonic',400, 'unit', 1, true, '{Sans alcool}', '/products/tuga.jpg',         30),
+  ('Viral Flow', 'sans_alcool', 'Fruit de la passion · citron vert · soda · menthe', 150, 'unit', 1, true, '{Sans alcool}', '/products/viral-flow.jpg', 10),
+  ('Tuga', 'sans_alcool', 'Orange · badiane · gingembre · tonic', 400, 'unit', 1, true, '{Sans alcool}', '/products/tuga.jpg', 20),
   -- Champagne
   ('Champagne Orbit Réserve', 'champagne', 'Brut · la bouteille 75 cl', 3500, 'unit', 1, true, '{}', null, 10),
   -- À partager
-  ('Starlight Blinis', 'a_partager', 'Blinis · saumon fumé · crème · caviar', 110, 'unit', 1, false, '{}', '/products/starlight-blinis.jpg', 10),
-  ('Quantum Tartare',  'a_partager', 'Bœuf · jaune d''œuf · truffe noire',    250, 'unit', 1, false, '{}', '/products/quantum-tartare.jpg',  20),
+  ('Shadow Bite', 'a_partager', 'Figues rôties · jambon fumé · noix · glaçage balsamique', 250, 'unit', 1, false, '{}', '/products/shadow-bite.jpg', 10),
+  ('Data Crunch', 'a_partager', 'Concombre · tartare de betterave · tomates cerises · pousses', 110, 'unit', 1, false, '{}', '/products/data-crunch.jpg', 20),
   -- Desserts
-  ('Eclipse',  'dessert', 'Sphère chocolat noir · fruits rouges · feuille d''or', 200, 'unit', 1, false, '{}', '/products/eclipse.jpg',  10),
-  ('Stardust', 'dessert', 'Mousse coco · mangue · meringue',                      200, 'unit', 1, false, '{}', '/products/stardust.jpg', 20),
+  ('Stardust', 'dessert', 'Mousse coco · mangue · meringue', 200, 'unit', 1, false, '{}', '/products/stardust-tarte.jpg', 10),
   -- Collab Cerberus
-  ('Hellhound', 'collab', 'Wagyu laqué · chili noir · sésame noir · piment',                 250, 'unit', 1, false, '{Signature Cerberus,Kasher}', '/products/hellhound.jpg', 10),
-  ('Cerberus',  'collab', 'Mezcal fumé · cerise noire · piment rouge · charbon actif',       550, 'unit', 1, true,  '{Signature Cerberus}',        '/products/cerberus.jpg',  20),
+  ('Hellhound', 'collab', 'Wagyu laqué · chili noir · sésame noir · piment', 250, 'unit', 1, false, '{Signature,Kasher}', '/products/hellhound.jpg', 10),
+  ('Cerberus', 'collab', 'Mezcal fumé · cerise noire · piment rouge · charbon actif', 550, 'unit', 1, true, '{Signature}', '/products/cerberus.jpg', 20),
   -- Espaces VIP · Club
   ('Carré',             'vip', 'Bouteille incluse, jusqu''à 6 personnes',              5000, 'unit', 1, false, '{}', null, 10),
   ('Balcon Cinéma',     'vip', 'Sièges privés face à la piste : voir sans être vu',    3000, 'unit', 1, false, '{}', null, 20),
