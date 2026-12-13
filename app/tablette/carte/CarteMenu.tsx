@@ -159,7 +159,7 @@ export function CarteMenu({ products, member }: { products: Product[]; member: M
             La carte
           </h1>
           <p className="animate-reveal relative mt-6 max-w-[46ch] text-base text-bone/80" style={{ animationDelay: "480ms" }}>
-            Cocktails signature, grandes bulles et assiettes à partager, à déguster entre ciel et piste.
+            Cocktails signature et assiettes à partager, à déguster entre ciel et piste.
           </p>
           {member && (
             <p className="animate-reveal relative mt-6 rounded-full border border-jade/50 bg-jade/10 px-5 py-2 text-sm text-jade" style={{ animationDelay: "620ms" }}>

@@ -14,8 +14,6 @@ insert into public.products (name, category, description, price, pricing, min_qt
   -- Sans alcool
   ('Viral Flow', 'sans_alcool', 'Fruit de la passion · citron vert · soda · menthe', 150, 'unit', 1, true, '{Sans alcool}', '/products/viral-flow.jpg', 10),
   ('Tuga', 'sans_alcool', 'Orange · badiane · gingembre · tonic', 400, 'unit', 1, true, '{Sans alcool}', '/products/tuga.jpg', 20),
-  -- Champagne
-  ('Champagne Orbit Réserve', 'champagne', 'Brut · la bouteille 75 cl', 3500, 'unit', 1, true, '{}', null, 10),
   -- À partager
   ('Shadow Bite', 'a_partager', 'Figues rôties · jambon fumé · noix · glaçage balsamique', 250, 'unit', 1, false, '{}', '/products/shadow-bite.jpg', 10),
   ('Data Crunch', 'a_partager', 'Concombre · tartare de betterave · tomates cerises · pousses', 110, 'unit', 1, false, '{}', '/products/data-crunch.jpg', 20),

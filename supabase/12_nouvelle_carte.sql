@@ -1,16 +1,17 @@
 -- =============================================================
 -- 12 — Nouvelle carte : boissons, à partager, dessert, collab Cerberus.
 -- Réexécutable. Attention : remet les prix et descriptions de la carte officielle.
--- Le champagne, les espaces VIP, les salles et les privatisations ne changent pas.
+-- Ne garde que les 8 produits de la carte. Les espaces VIP, les salles et les
+-- privatisations (page Réservations) ne changent pas.
 -- L'historique des ventes est conservé (nom et prix y sont copiés).
 -- =============================================================
 begin;
 
--- Produits retirés de la carte
+-- Tout produit absent de la nouvelle carte est supprimé (hors réservations)
 delete from public.products
-where category in ('cocktail', 'sans_alcool', 'a_partager', 'dessert')
-  and name in ('Event Horizon', 'Red Giant', 'Golden Orbit', 'Zero Gravity', 'Nebula',
-               'Starlight Blinis', 'Quantum Tartare', 'Eclipse');
+where category not in ('vip', 'salle', 'privatisation')
+  and name not in ('Neon Drift', 'Viral Flow', 'Tuga', 'Shadow Bite', 'Data Crunch',
+                   'Stardust', 'Hellhound', 'Cerberus');
 
 -- Produits de la nouvelle carte : mis à jour s'ils existent, créés sinon
 create temp table carte on commit drop as
